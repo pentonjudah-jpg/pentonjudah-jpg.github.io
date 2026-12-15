@@ -12,7 +12,7 @@
 html,body{margin:0}
 html{overflow-y:scroll;scrollbar-width:none}html::-webkit-scrollbar{display:none}
 body{background:var(--bg);font:16px/1.3 "Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-#pad{height:20000px}
+#pad{height:0}html.np #pad{height:20000px}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:3px solid #4d90fe;outline-offset:-3px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -25,7 +25,13 @@ button:focus-visible,input:focus-visible{outline:3px solid #4d90fe;outline-offse
  border:2px solid #000;box-shadow:0 0 0 1px #2a2d31,0 24px 60px rgba(0,0,0,.6);
  background:radial-gradient(circle at 22% 30%,rgba(255,255,255,.35) 0 1.2%,transparent 1.6%),radial-gradient(circle at 70% 18%,rgba(255,255,255,.3) 0 2%,transparent 2.4%),radial-gradient(circle at 82% 66%,rgba(255,255,255,.28) 0 1.5%,transparent 1.9%),radial-gradient(circle at 35% 78%,rgba(255,255,255,.25) 0 2.6%,transparent 3%),radial-gradient(circle at 55% 48%,rgba(255,255,255,.18) 0 1%,transparent 1.3%),linear-gradient(160deg,#7cc4ef,#2f7fc4 55%,#16497f)}
 .pane{position:absolute;inset:0;display:flex;flex-direction:column;touch-action:pan-y}
-@media (max-width:320px){.scr{--st:max(16px,env(safe-area-inset-top,0px));top:var(--st);bottom:auto;width:100vw;height:calc(100vh - var(--st));border-radius:0;border:0;box-shadow:none}}
+@media (max-width:320px){
+ .scr{top:var(--vt,0px);bottom:auto;width:100vw;height:var(--vh,100vh);border-radius:0;border:0;box-shadow:none}
+ .scr.flow{position:relative;top:0;height:auto;min-height:var(--vh,100vh);container-type:inline-size;overflow:visible}
+ .scr.flow .pane{position:relative;min-height:var(--vh,100vh)}
+ .scr.flow .ls{flex:1 0 auto;overflow:visible}
+ .scr.flow .hd{position:sticky;top:0;z-index:2}
+}
 </style>
 <div class="scr" id="scr">
  <div class="pane" id="pane"></div>
@@ -64,7 +70,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #4d90fe;outline-offse
  .pb{min-height:44px;border-radius:8px;background:linear-gradient(#5b97e0,#2a64b8);color:#fff;font-weight:700}
  </style>
  <style>
- .npv{flex:1;position:relative;background:#000;color:#fff;overflow:hidden}
+ .npv{flex:1;position:relative;background:#000;color:#fff;overflow:hidden;touch-action:none}
  .ov{position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(#1d2228,#000)}
  .nt{flex:none;display:flex;align-items:center;padding:0 2cqmin}
  .nt .bk{color:#fff;background:rgba(255,255,255,.16)}
@@ -108,7 +114,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #4d90fe;outline-offse
  </style>
  <div class="dlg" id="dlg" hidden></div>
 </div>
-<script src="songs.js"></script>
+<script src="songs.js?v=5"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -131,7 +137,11 @@ const byTitle=l=>[...l].sort((a,b)=>a.title.localeCompare(b.title));
 const shuffled=l=>{const a=[...l];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const fmt=t=>{t=Math.max(0,Math.floor(t||0));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-const pane=$('pane'),dlg=$('dlg');
+const pane=$('pane'),dlg=$('dlg'),scr=$('scr'),root=document.documentElement;
+const MID=10000;
+// size the screen to the part of the page the watch actually shows (its own bars excluded)
+function fit(){const vv=window.visualViewport;root.style.setProperty('--vh',(vv?vv.height:innerHeight)+'px');root.style.setProperty('--vt',(vv?vv.offsetTop:0)+'px')}
+fit();window.addEventListener('resize',fit);if(window.visualViewport){visualViewport.addEventListener('resize',fit);visualViewport.addEventListener('scroll',fit)}
 const small=()=>matchMedia('(max-width:320px)').matches;
 
 const I={
@@ -302,7 +312,7 @@ function ask(text,ok,fn){
 const header=(title,act)=>`<div class="hd"><button class="bk" data-a="${A(back)}" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><b>${esc(title)}</b>${act?`<button class="ha" data-a="${A(act.fn)}">${esc(act.label)}</button>`:'<span></span>'}</div>`;
 
 function render(){
- if(shown){const l=pane.querySelector('.ls');shown.st=l?l.scrollTop:0}
+ if(shown){const l=pane.querySelector('.ls');shown.st=scr.classList.contains('flow')?window.scrollY:(l?l.scrollTop:0)}
  acts=[];const v=top();let h='';
  if(v.kind==='home'){
   const s=cur();
@@ -341,8 +351,12 @@ function render(){
   }
  }
  if(msg)h+=`<div class="msg">${esc(msg)}</div>`;
+ const flow=small()&&v.kind!=='np';
+ scr.classList.toggle('flow',flow);root.classList.toggle('np',v.kind==='np');
  pane.innerHTML=h;
- const l=pane.querySelector('.ls');if(l)l.scrollTop=v.st||0;
+ if(v.kind==='np')window.scrollTo(0,MID);
+ else if(flow)window.scrollTo(0,v.st||0);
+ else{window.scrollTo(0,0);const l=pane.querySelector('.ls');if(l)l.scrollTop=v.st||0}
  shown=v;wasPaused=null;
  tickNP();
 }
@@ -367,16 +381,14 @@ function setScrub(on){scrub=on;clearTimeout(scrubT);if(on)scrubT=setTimeout(()=>
 // ---------- Digital Crown ----------
 // The watch turns the crown into page scrolling, so the page keeps a tall invisible strip,
 // reads each scroll as a crown turn and jumps back to the middle.
-const MID=10000;let cacc=0;
-window.scrollTo(0,MID);
+let cacc=0;
 window.addEventListener('scroll',()=>{
+ if(!root.classList.contains('np'))return;
  const d=window.scrollY-MID;if(!d)return;
  window.scrollTo(0,MID);crown(d);
 },{passive:true});
 function crown(d){
- const v=top();
- if(v.kind==='list'){const l=pane.querySelector('.ls');if(l)l.scrollTop+=d;return}
- if(v.kind!=='np'||qpos<0)return;
+ if(top().kind!=='np'||qpos<0)return;
  cacc+=d;const STEP=scrub?14:20;
  while(Math.abs(cacc)>=STEP){const s=Math.sign(cacc);cacc-=s*STEP;
   if(scrub){seek(P.t+s*3);setScrub(true)}else setVol(vol+s*.05)}
