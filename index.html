@@ -54,11 +54,11 @@ button:focus-visible,input:focus-visible{outline:3px solid #4d90fe;outline-offse
  .bk:active{filter:brightness(.8)}
  .ha{justify-self:end;min-height:40px;padding:0 2cqmin;color:#2a64b8;font-weight:700}
  .ls{flex:1;overflow-y:auto;background:#fff;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
- .r{display:flex;align-items:center;gap:3cqmin;width:100%;min-height:max(42px,15cqmin);padding:1.5cqmin 4cqmin;border-bottom:1px solid #e1e4e8;text-align:start;font-size:clamp(14px,6cqmin,21px)}
+ .r{display:flex;align-items:center;gap:3cqmin;width:100%;min-height:max(42px,15cqmin);transition:background .12s;padding:1.5cqmin 4cqmin;border-bottom:1px solid #e1e4e8;text-align:start;font-size:clamp(14px,6cqmin,21px)}
  .r:active:not(:disabled){background:linear-gradient(#5b97e0,#2a64b8);color:#fff}
  .r>span{flex:1;display:flex;flex-direction:column;overflow:hidden}
- .r b{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .r small{font-size:.75em;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .r b{font-weight:700;overflow-wrap:anywhere;line-height:1.2}
+ .r small{font-size:.78em;opacity:.65;overflow-wrap:anywhere}
  .r:disabled{color:#8a9096;cursor:default}
  .r.add b,.r.act b{color:#2a64b8}.r.del b{color:#c62828}
  .cv{width:2.2cqmin;min-width:7px;aspect-ratio:1;border:solid #9aa1a8;border-width:2px 2px 0 0;transform:rotate(45deg)}
@@ -72,32 +72,40 @@ button:focus-visible,input:focus-visible{outline:3px solid #4d90fe;outline-offse
  <style>
  .npv{flex:1;position:relative;background:#000;color:#fff;overflow:hidden;touch-action:none}
  .ov{position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(#1d2228,#000)}
- .nt{flex:none;display:flex;align-items:center;padding:0 2cqmin}
- .nt .bk{color:#fff;background:rgba(255,255,255,.16)}
- .nt div{flex:1;text-align:center;overflow:hidden;padding-right:max(40px,14cqmin);font-size:clamp(12px,5.2cqmin,19px)}
- .nt b,.nt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .nt small{opacity:.8;font-size:.85em}
- .mid{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:3cqmin;padding:1.5cqmin 0}
- .pp{height:100%;max-height:46cqmin;width:auto;aspect-ratio:1;flex:none;border-radius:50%;background:rgba(255,255,255,.94);display:grid;place-items:center;box-shadow:0 4px 18px rgba(0,0,0,.5)}
- .pp svg{width:44%;height:44%;fill:#111}
- .pp:active{transform:scale(.95)}
- .pp .ld{width:38%;aspect-ratio:1;border-radius:50%;border:4px solid #c9ced3;border-top-color:#111;animation:spin .9s linear infinite}
+ .nt{flex:none;display:flex;align-items:center;gap:1cqmin;padding:1.5cqmin 1.5cqmin 0}
+ .nt .bk{width:max(36px,13cqmin);height:max(36px,13cqmin);margin:0;color:#fff;background:rgba(255,255,255,.16)}
+ .tt{flex:1;min-width:0;text-align:center;font-size:clamp(13px,5.6cqmin,20px);line-height:1.2}
+ .mq{overflow:hidden;white-space:nowrap}
+ .mq span{display:inline-block;font-weight:700}
+ .mq.ar span{font-weight:400;opacity:.8;font-size:.85em}
+ .mq.run{text-align:start}
+ .mq.run span{animation:mq var(--t,6s) ease-in-out infinite alternate}
+ @keyframes mq{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(calc(-1*var(--d)))}}
+ @container (max-height:170px){.mq.ar{display:none}}
+ .mid{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:2.5cqmin;padding:1.5cqmin 0}
+ .pp{height:100%;max-height:52cqmin;width:auto;aspect-ratio:1;flex:none;border-radius:50%;background:#f2f3f5;display:grid;place-items:center;box-shadow:0 4px 18px rgba(0,0,0,.5);transition:transform .12s}
+ .pp svg{width:46%;height:46%;fill:#111}
+ .pp:active{transform:scale(.93)}
+ .pp .ld{width:40%;aspect-ratio:1;border-radius:50%;border:4px solid #c9ced3;border-top-color:#111;animation:spin .9s linear infinite}
  @keyframes spin{to{transform:rotate(360deg)}}
- .sk{width:18cqmin;min-width:40px;flex:none;aspect-ratio:1;border-radius:50%;background:rgba(0,0,0,.5);display:grid;place-items:center}
- .sk svg{width:52%;height:52%;fill:#fff}
- .bot{flex:none;padding:0 3cqmin 2cqmin}
- .tl{position:relative;height:max(30px,11cqmin);display:flex;align-items:center;cursor:pointer;touch-action:none}
- .tl .tr{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.35);position:relative;transition:height .15s}
+ .sk{width:max(38px,16cqmin);flex:none;aspect-ratio:1;border-radius:50%;background:rgba(255,255,255,.1);display:grid;place-items:center;transition:transform .12s}
+ .sk:active{transform:scale(.9)}
+ .sk svg{width:50%;height:50%;fill:#fff}
+ .bot{flex:none;display:flex;align-items:center;gap:2cqmin;padding:0 3cqmin 2cqmin;font-size:clamp(11px,4.4cqmin,15px);font-variant-numeric:tabular-nums}
+ .bot.on span{color:#4fb3ff}
+ .tl{flex:1;position:relative;margin:0 8px;height:max(30px,11cqmin);display:flex;align-items:center;cursor:pointer;touch-action:none}
+ .tl .tr{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.3);position:relative;transition:height .15s}
  .tl .fl{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#fff}
- .tl .kn{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:#fff;transform:translate(-50%,-50%)}
+ .tl .kn{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:#fff;transform:translate(-50%,-50%)}
  .tl.on .tr{height:9px}.tl.on .fl,.tl.on .kn{background:#4fb3ff}
- .tl.on .kn{width:20px;height:20px}
- .row{display:flex;align-items:center;justify-content:space-between;gap:2cqmin;font-size:clamp(11px,4.4cqmin,15px);font-variant-numeric:tabular-nums}
- .row .hint{flex:1;text-align:center;color:#4fb3ff;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .sm{min-width:36px;min-height:34px;display:grid;place-items:center;position:relative}
- .sm svg{width:clamp(15px,6cqmin,22px);height:clamp(15px,6cqmin,22px);fill:none;stroke:#fff;stroke-width:2.2;opacity:.45}
+ .tl.on .kn{width:18px;height:18px}
+ .sm{flex:none;min-width:32px;min-height:36px;display:grid;place-items:center;position:relative}
+ .sm svg{width:clamp(16px,6cqmin,22px);height:clamp(16px,6cqmin,22px);fill:none;stroke:#fff;stroke-width:2.2;opacity:.45}
  .sm.on svg{stroke:#4fb3ff;opacity:1}
- .sm i{position:absolute;right:3px;top:3px;font:700 10px/1 Arial,sans-serif;color:#4fb3ff;font-style:normal}
+ .sm i{position:absolute;right:2px;top:4px;font:700 10px/1 Arial,sans-serif;color:#4fb3ff;font-style:normal}
+ .pane>.in-f{animation:inF .22s ease-out}.pane>.in-b{animation:inB .22s ease-out}
+ @keyframes inF{from{transform:translateX(28%);opacity:.3}}
+ @keyframes inB{from{transform:translateX(-28%);opacity:.3}}
  .vo{position:absolute;left:8cqmin;right:8cqmin;top:16cqmin;display:flex;align-items:center;gap:2cqmin;padding:2cqmin 3cqmin;border-radius:99px;background:rgba(20,22,25,.88);opacity:0;transition:opacity .2s;pointer-events:none}
  .vo.show{opacity:1}
  .vo svg{width:clamp(14px,5.5cqmin,20px);height:clamp(14px,5.5cqmin,20px);fill:#fff;flex:none}
@@ -114,7 +122,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #4d90fe;outline-offse
  </style>
  <div class="dlg" id="dlg" hidden></div>
 </div>
-<script src="songs.js?v=5"></script>
+<script src="songs.js?v=6"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -330,22 +338,19 @@ function render(){
   const s=cur();
   if(!s)h=header('Now Playing')+'<div class="ls"><button class="r" disabled><span><b>Nothing playing</b></span></button></div>';
   else{
-   h=`<div class="npv">
-   <div class="ov">
-    <div class="nt"><button class="bk" data-a="${A(back)}" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></div></div>
+   h=`<div class="npv"><div class="ov">
+    <div class="nt"><button class="bk" data-a="${A(back)}" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button>
+     <div class="tt"><div class="mq"><span>${esc(s.title)}</span></div><div class="mq ar"><span>${esc(s.artist)}</span></div></div>
+     <button class="sm${S.shuffle?' on':''}" data-a="${A(()=>{S.shuffle=!S.shuffle;saveS();reshuffle();render()})}" aria-label="Shuffle">${I.shuf}</button>
+     <button class="sm${S.repeat!=='off'?' on':''}" data-a="${A(()=>{S.repeat={off:'all',all:'one',one:'off'}[S.repeat];saveS();render()})}" aria-label="Repeat: ${S.repeat}">${I.rep}${S.repeat==='one'?'<i>1</i>':''}</button></div>
     <div class="mid">
      <button class="sk" data-a="${A(prev)}" aria-label="Previous">${I.prev}</button>
      <button class="pp" data-a="${A(toggle)}" aria-label="${loading?'Loading':P.paused?'Play':'Pause'}">${loading?'<span class="ld"></span>':P.paused?I.play:I.pause}</button>
      <button class="sk" data-a="${A(()=>next())}" aria-label="Next">${I.next}</button>
     </div>
-    <div class="bot">
+    <div class="bot${scrub?' on':''}" id="bot"><span id="ct">0:00</span>
      <div class="tl${scrub?' on':''}" id="tl" role="slider" aria-label="Song position" tabindex="0"><div class="tr"><div class="fl" id="fl"></div><span class="kn" id="kn"></span></div></div>
-     <div class="row">
-      <button class="sm${S.shuffle?' on':''}" data-a="${A(()=>{S.shuffle=!S.shuffle;saveS();reshuffle();render()})}" aria-label="Shuffle">${I.shuf}</button>
-      <span id="ct">0:00</span><span class="hint">${scrub?'Crown: seek':''}</span><span id="rt">-0:00</span>
-      <button class="sm${S.repeat!=='off'?' on':''}" data-a="${A(()=>{S.repeat={off:'all',all:'one',one:'off'}[S.repeat];saveS();render()})}" aria-label="Repeat: ${S.repeat}">${I.rep}${S.repeat==='one'?'<i>1</i>':''}</button>
-     </div>
-    </div>
+     <span id="rt">-0:00</span></div>
    </div>
    <div class="vo" id="vo">${I.spk}<span><i id="vb" style="width:${vol*100}%"></i></span></div></div>`;
   }
@@ -354,6 +359,8 @@ function render(){
  const flow=small()&&v.kind!=='np';
  scr.classList.toggle('flow',flow);root.classList.toggle('np',v.kind==='np');
  pane.innerHTML=h;
+ if(shown!==v&&shown&&pane.firstElementChild){pane.firstElementChild.classList.add(stack.indexOf(shown)>=0&&stack.indexOf(shown)<stack.length-1?'in-f':'in-b')}
+ pane.querySelectorAll('.mq').forEach(m=>{const s=m.firstElementChild,d=s.offsetWidth-m.clientWidth;if(d>2){m.classList.add('run');m.style.setProperty('--d',d+'px');m.style.setProperty('--t',Math.max(3,d/25)+'s')}});
  if(v.kind==='np')window.scrollTo(0,MID);
  else if(flow)window.scrollTo(0,v.st||0);
  else{window.scrollTo(0,0);const l=pane.querySelector('.ls');if(l)l.scrollTop=v.st||0}
@@ -376,7 +383,7 @@ function tickNP(){
 }
 let volT=0;
 function showVol(){const vo=$('vo');if(!vo)return;$('vb').style.width=vol*100+'%';vo.classList.add('show');clearTimeout(volT);volT=setTimeout(()=>vo.classList.remove('show'),1200)}
-function setScrub(on){scrub=on;clearTimeout(scrubT);if(on)scrubT=setTimeout(()=>setScrub(false),5000);const tl=$('tl');if(tl){tl.classList.toggle('on',on);pane.querySelector('.hint').textContent=on?'Crown: seek':''}}
+function setScrub(on){scrub=on;clearTimeout(scrubT);if(on)scrubT=setTimeout(()=>setScrub(false),5000);const tl=$('tl');if(tl){tl.classList.toggle('on',on);$('bot').classList.toggle('on',on)}}
 
 // ---------- Digital Crown ----------
 // The watch turns the crown into page scrolling, so the page keeps a tall invisible strip,
