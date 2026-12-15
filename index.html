@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="disabled-adaptations" content="watch">
 <title>Watch music player</title>
 <meta name="claude:search" content="A small square touchscreen music player sized for an Apple Watch, in the style of a classic touchscreen MP3 player. The home screen has two icons, Songs and Playlists; tap a song to play it with a big play button, skip, shuffle and repeat. Turning the watch crown changes the volume, or seeks after tapping the timeline. You can make, rename, fill and delete your own playlists.">
@@ -24,8 +24,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #4d90fe;outline-offse
 .scr{position:fixed;inset:0;margin:auto;width:min(92vw,92vh,440px);height:min(92vw,92vh,440px);border-radius:18px;overflow:hidden;container-type:size;color:#111;
  border:2px solid #000;box-shadow:0 0 0 1px #2a2d31,0 24px 60px rgba(0,0,0,.6);
  background:radial-gradient(circle at 22% 30%,rgba(255,255,255,.35) 0 1.2%,transparent 1.6%),radial-gradient(circle at 70% 18%,rgba(255,255,255,.3) 0 2%,transparent 2.4%),radial-gradient(circle at 82% 66%,rgba(255,255,255,.28) 0 1.5%,transparent 1.9%),radial-gradient(circle at 35% 78%,rgba(255,255,255,.25) 0 2.6%,transparent 3%),radial-gradient(circle at 55% 48%,rgba(255,255,255,.18) 0 1%,transparent 1.3%),linear-gradient(160deg,#7cc4ef,#2f7fc4 55%,#16497f)}
-.pane{position:absolute;inset:0;display:flex;flex-direction:column}
-@media (max-width:320px){.scr{width:100vw;height:100vh;border-radius:0;border:0;box-shadow:none}}
+.pane{position:absolute;inset:0;display:flex;flex-direction:column;touch-action:pan-y}
+@media (max-width:320px){.scr{--st:max(16px,env(safe-area-inset-top,0px));top:var(--st);bottom:auto;width:100vw;height:calc(100vh - var(--st));border-radius:0;border:0;box-shadow:none}}
 </style>
 <div class="scr" id="scr">
  <div class="pane" id="pane"></div>
@@ -41,9 +41,11 @@ button:focus-visible,input:focus-visible{outline:3px solid #4d90fe;outline-offse
  .nowbtn{display:flex;align-items:center;gap:2cqmin;max-width:100%;padding:0 4cqmin;min-height:max(40px,12cqmin);border-radius:99px;background:rgba(0,0,0,.45);color:#fff;font-weight:600;font-size:clamp(12px,4.8cqmin,17px)}
  .nowbtn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .nowbtn svg{width:clamp(12px,4.6cqmin,18px);height:clamp(12px,4.6cqmin,18px);flex:none}
- .hd{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;min-height:max(40px,14cqmin);padding:0 2cqmin;background:linear-gradient(#f6f7f9,#d4d8dd);border-bottom:1px solid #9aa1a8;font-size:clamp(14px,5.8cqmin,20px)}
+ .hd{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;min-height:max(44px,16cqmin);padding:0 2cqmin;background:linear-gradient(#f6f7f9,#d4d8dd);border-bottom:1px solid #9aa1a8;font-size:clamp(14px,5.8cqmin,20px)}
  .hd b{text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60cqw}
- .bk{justify-self:start;min-width:44px;min-height:40px;font-size:1.5em;line-height:1;color:#2a64b8;text-align:start;padding-left:1cqmin}
+ .bk{justify-self:start;flex:none;width:max(40px,14cqmin);height:max(40px,14cqmin);margin:1cqmin 0;border-radius:50%;display:grid;place-items:center;color:#2a64b8;background:rgba(42,100,184,.12)}
+ .bk svg{width:58%;height:58%;fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+ .bk:active{filter:brightness(.8)}
  .ha{justify-self:end;min-height:40px;padding:0 2cqmin;color:#2a64b8;font-weight:700}
  .ls{flex:1;overflow-y:auto;background:#fff;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
  .r{display:flex;align-items:center;gap:3cqmin;width:100%;min-height:max(42px,15cqmin);padding:1.5cqmin 4cqmin;border-bottom:1px solid #e1e4e8;text-align:start;font-size:clamp(14px,6cqmin,21px)}
@@ -65,8 +67,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #4d90fe;outline-offse
  .npv{flex:1;position:relative;background:#000;color:#fff;overflow:hidden}
  .ov{position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(#1d2228,#000)}
  .nt{flex:none;display:flex;align-items:center;padding:0 2cqmin}
- .nt .bk{color:#fff}
- .nt div{flex:1;text-align:center;overflow:hidden;padding-right:44px;font-size:clamp(12px,5.2cqmin,19px)}
+ .nt .bk{color:#fff;background:rgba(255,255,255,.16)}
+ .nt div{flex:1;text-align:center;overflow:hidden;padding-right:max(40px,14cqmin);font-size:clamp(12px,5.2cqmin,19px)}
  .nt b,.nt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .nt small{opacity:.8;font-size:.85em}
  .mid{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:3cqmin;padding:1.5cqmin 0}
@@ -297,7 +299,7 @@ function ask(text,ok,fn){
  dlg.hidden=false;
  dlg.onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;dlg.hidden=true;if(b.dataset.d==='1')fn()};
 }
-const header=(title,act)=>`<div class="hd"><button class="bk" data-a="${A(back)}" aria-label="Back">&lsaquo;</button><b>${esc(title)}</b>${act?`<button class="ha" data-a="${A(act.fn)}">${esc(act.label)}</button>`:'<span></span>'}</div>`;
+const header=(title,act)=>`<div class="hd"><button class="bk" data-a="${A(back)}" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><b>${esc(title)}</b>${act?`<button class="ha" data-a="${A(act.fn)}">${esc(act.label)}</button>`:'<span></span>'}</div>`;
 
 function render(){
  if(shown){const l=pane.querySelector('.ls');shown.st=l?l.scrollTop:0}
@@ -320,7 +322,7 @@ function render(){
   else{
    h=`<div class="npv">
    <div class="ov">
-    <div class="nt"><button class="bk" data-a="${A(back)}" aria-label="Back">&lsaquo;</button><div><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></div></div>
+    <div class="nt"><button class="bk" data-a="${A(back)}" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><div><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></div></div>
     <div class="mid">
      <button class="sk" data-a="${A(prev)}" aria-label="Previous">${I.prev}</button>
      <button class="pp" data-a="${A(toggle)}" aria-label="${loading?'Loading':P.paused?'Play':'Pause'}">${loading?'<span class="ld"></span>':P.paused?I.play:I.pause}</button>
@@ -386,8 +388,18 @@ pane.addEventListener('pointerdown',e=>{
  unlock();
  const tl=e.target.closest('#tl');
  if(tl){tlDrag={x:e.clientX,moved:false};try{tl.setPointerCapture(e.pointerId)}catch(err){}sw=false;return}
- sw=stack.length>1&&e.target.tagName!=='INPUT';sx=e.clientX;sy=e.clientY;
+ if(e.pointerType==='mouse'){sw=stack.length>1&&e.target.tagName!=='INPUT';sx=e.clientX;sy=e.clientY}
 });
+let ts=null;
+pane.addEventListener('touchstart',e=>{const t=e.touches[0];ts=(e.touches.length===1&&stack.length>1&&!e.target.closest('#tl,input'))?{x:t.clientX,y:t.clientY,done:false}:null},{passive:true});
+pane.addEventListener('touchmove',e=>{
+ if(!ts||ts.done)return;const t=e.touches[0],dx=t.clientX-ts.x,dy=t.clientY-ts.y;
+ if(dx>50&&Math.abs(dy)<dx*.6){ts.done=true;swiped=true;setTimeout(()=>swiped=false,450);back()}
+},{passive:true});
+pane.addEventListener('touchend',e=>{
+ if(!ts||ts.done){ts=null;return}const t=e.changedTouches[0],dx=t.clientX-ts.x,dy=t.clientY-ts.y;ts=null;
+ if(dx>50&&Math.abs(dy)<dx*.6){swiped=true;setTimeout(()=>swiped=false,450);back()}
+},{passive:true});
 const tlSeek=x=>{const r=$('tl').getBoundingClientRect();seek(clamp((x-r.left)/r.width,0,1)*P.d)};
 pane.addEventListener('pointermove',e=>{if(tlDrag&&Math.abs(e.clientX-tlDrag.x)>8){tlDrag.moved=true;tlSeek(e.clientX)}});
 pane.addEventListener('pointerup',e=>{
