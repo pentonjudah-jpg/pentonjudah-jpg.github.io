@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Handwriting Font</title>
+<meta name="description" content="Write the alphabet three times, take a picture, and type in your own handwriting.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M22 12C13 5 5 14 8 21c3 6 12 4 14-8 0 5 0 9 4 12' fill='none' stroke='%232340a8' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="steps" aria-label="Steps">
+  <button data-go="write">1. Write your letters</button>
+  <button data-go="check">2. Check them</button>
+  <button data-go="type">3. Type and print</button>
+</nav>
+
+<main id="write" class="view" hidden>
+  <header class="practice">
+    <h1>Type in your<br>own handwriting</h1>
+    <svg class="banana" viewBox="-4 -4 270 112" role="img" aria-label="The word banana, handwritten. Each a looks a little different.">
+      <g id="strokes"></g>
+    </svg>
+  </header>
+  <p class="lead">Write every letter three times on paper and take a picture. This page cuts the letters out and makes them a font. When you type, each letter takes turns between your three versions, so no two in a row look the same.</p>
+
+  <div class="methods" role="radiogroup" aria-label="What are you writing on?">
+    <label><input type="radio" name="method" value="sheet" checked> <span>Printed sheet <small>Most accurate</small></span></label>
+    <label><input type="radio" name="method" value="plain"> <span>Plain paper <small>No printer needed for this part</small></span></label>
+  </div>
+
+  <div class="how" data-for="sheet">
+    <p>Print the sheets and fill in each box with a dark pen. A felt tip or gel pen works best. Sit letters on the line, and let tails like g and y hang below it. Keep the four corner squares in the picture.</p>
+    <button class="plainbtn" id="printAll">Print all three sheets</button>
+  </div>
+  <div class="how" data-for="plain" hidden>
+    <p>Use blank white paper and a dark pen. Copy the layout shown for each sheet: nine letters across, going down the page in order. Leave a finger's width between letters and between rows, and don't join them up.</p>
+  </div>
+  <div id="sheets" class="sheets"></div>
+  <p class="fine">Lowercase is enough to get started. Your pictures stay on this computer and are never uploaded.</p>
+</main>
+
+<main id="check" class="view" hidden>
+  <h1>Check your letters</h1>
+  <p class="lead">Click any letter to redraw it or remove it. Empty boxes are skipped, so one or two versions of a letter is fine.</p>
+  <div id="grid"></div>
+  <div class="foot"><button class="main" data-go="type">Start typing</button> <button class="plainbtn" id="erase">Delete all my letters</button></div>
+</main>
+
+<main id="type" class="view" hidden>
+  <section class="desk">
+    <div class="side">
+      <label class="lab" for="text">Type your paper here</label>
+      <textarea id="text" spellcheck="true"></textarea>
+      <p id="missing" class="notice" hidden></p>
+      <div class="opts">
+        <button class="plainbtn" id="center" type="button">Center this line</button>
+        <label>Paper <select id="o-paper"><option value="college">College ruled</option><option value="wide">Wide ruled</option><option value="plain">Blank</option></select></label>
+        <label>Spacing <select id="o-space"><option value="1">Single</option><option value="2">Double</option></select></label>
+        <label>Page size <select id="o-page"><option value="letter">Letter</option><option value="a4">A4</option></select></label>
+        <label>Ink <select id="o-ink"><option value="#1d2b6b">Blue</option><option value="#1b1b1f">Black</option><option value="#55565c">Pencil</option><option value="#a3202c">Red</option></select></label>
+        <label>Letter size <input id="o-size" type="range" min="14" max="40" step="1"></label>
+        <label>Pen thickness <input id="o-pen" type="range" min="0" max="40" step="2"></label>
+        <label>Messiness <input id="o-mess" type="range" min="0" max="10" step="1"></label>
+      </div>
+      <div class="acts">
+        <button class="main" id="print">Print</button>
+        <button class="plainbtn" id="download">Download font</button>
+      </div>
+      <details><summary>Using the font in other apps</summary>
+        <p>Open the downloaded file and choose Install. It then shows up in your font list as My Handwriting. Pages and TextEdit usually rotate your three versions automatically. In Word, open Format, Font, Advanced and turn on contextual alternates. Apps without that feature show only your first version of each letter.</p>
+        <p>In other apps, the rotation looks back 20 characters. On this page it's exact.</p></details>
+    </div>
+    <div id="pages" aria-label="Your paper"></div>
+  </section>
+</main>
+
+<dialog id="draw">
+  <h2 id="draw-title"></h2>
+  <canvas id="pad" width="640" height="640"></canvas>
+  <p class="fine">Draw with your finger, mouse or trackpad. The solid line is where letters sit.</p>
+  <div class="row"><button class="main" id="draw-save">Use this</button><button class="plainbtn" id="draw-clear">Clear</button><button class="plainbtn" id="draw-remove">Remove letter</button><button class="plainbtn" data-close>Cancel</button></div>
+</dialog>
+
+<dialog id="corners">
+  <h2>Drag the four corners</h2>
+  <p id="corner-help"></p>
+  <div id="stage"><canvas id="photo"></canvas><svg id="quad"><polygon></polygon></svg></div>
+  <div class="row"><button class="main" id="corner-go">Read letters</button><button class="plainbtn" id="corner-rotate">Rotate picture</button><button class="plainbtn" data-close>Cancel</button></div>
+</dialog>
+
+<dialog id="camera">
+  <h2>Hold up your page</h2>
+  <p>Turn the page sideways so it fills the picture. Keep it flat, still and well lit.</p>
+  <video id="video" playsinline muted></video>
+  <div class="row"><button class="main" id="snap">Take picture</button><button class="plainbtn" data-close>Cancel</button></div>
+</dialog>
+
+<div id="toast" role="status"></div>
+<svg id="defs" aria-hidden="true"><defs></defs></svg>
+<div id="printout" aria-hidden="true"></div>
+<script src="reader.js"></script>
+<script src="font.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
