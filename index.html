@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <meta name="disabled-adaptations" content="watch">
 <title>Watch music player</title>
-<meta name="claude:search" content="A small square touchscreen music player sized for an Apple Watch, in the style of a classic touchscreen MP3 player. The home screen has two icons, Songs and Playlists; tap a song to play it with a big play button over the cover art, skip, shuffle and repeat. Turning the watch crown changes the volume, or seeks after tapping the timeline. You can make, rename, fill and delete your own playlists.">
+<meta name="claude:search" content="A small square touchscreen music player sized for an Apple Watch, in the style of a classic touchscreen MP3 player. The home screen has two icons, Songs and Playlists; tap a song to play it with a big play button, skip, shuffle and repeat. Turning the watch crown changes the volume, or seeks after tapping the timeline. You can make, rename, fill and delete your own playlists.">
 <style>
 :root{color-scheme:dark;--bg:#0e0f11}
 *{box-sizing:border-box;min-width:0}
@@ -63,23 +63,21 @@ button:focus-visible,input:focus-visible{outline:3px solid #4d90fe;outline-offse
  </style>
  <style>
  .npv{flex:1;position:relative;background:#000;color:#fff;overflow:hidden}
- .art{position:absolute;inset:0;display:grid;place-items:center}
- .art img{width:100%;height:100%;object-fit:cover;opacity:.55}
- .ov{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:linear-gradient(rgba(0,0,0,.7),rgba(0,0,0,.1) 30%,rgba(0,0,0,.1) 60%,rgba(0,0,0,.8))}
- .nt{display:flex;align-items:center;padding:0 2cqmin}
+ .ov{position:absolute;inset:0;display:flex;flex-direction:column;background:linear-gradient(#1d2228,#000)}
+ .nt{flex:none;display:flex;align-items:center;padding:0 2cqmin}
  .nt .bk{color:#fff}
  .nt div{flex:1;text-align:center;overflow:hidden;padding-right:44px;font-size:clamp(12px,5.2cqmin,19px)}
  .nt b,.nt small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .nt small{opacity:.8;font-size:.85em}
- .mid{display:flex;align-items:center;justify-content:center;gap:3cqmin}
- .pp{width:46cqmin;max-width:100%;aspect-ratio:1;border-radius:50%;background:rgba(255,255,255,.94);display:grid;place-items:center;box-shadow:0 4px 18px rgba(0,0,0,.5)}
+ .mid{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:3cqmin;padding:1.5cqmin 0}
+ .pp{height:100%;max-height:46cqmin;width:auto;aspect-ratio:1;flex:none;border-radius:50%;background:rgba(255,255,255,.94);display:grid;place-items:center;box-shadow:0 4px 18px rgba(0,0,0,.5)}
  .pp svg{width:44%;height:44%;fill:#111}
  .pp:active{transform:scale(.95)}
  .pp .ld{width:38%;aspect-ratio:1;border-radius:50%;border:4px solid #c9ced3;border-top-color:#111;animation:spin .9s linear infinite}
  @keyframes spin{to{transform:rotate(360deg)}}
- .sk{width:18cqmin;min-width:40px;aspect-ratio:1;border-radius:50%;background:rgba(0,0,0,.5);display:grid;place-items:center}
+ .sk{width:18cqmin;min-width:40px;flex:none;aspect-ratio:1;border-radius:50%;background:rgba(0,0,0,.5);display:grid;place-items:center}
  .sk svg{width:52%;height:52%;fill:#fff}
- .bot{padding:0 3cqmin 2cqmin}
+ .bot{flex:none;padding:0 3cqmin 2cqmin}
  .tl{position:relative;height:max(30px,11cqmin);display:flex;align-items:center;cursor:pointer;touch-action:none}
  .tl .tr{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.35);position:relative;transition:height .15s}
  .tl .fl{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#fff}
@@ -203,7 +201,7 @@ function load(go){
  const s=cur();if(!s)return;
  if(useBuf){bStop();bPlaying=false;bOff=0;if(bufFor===s.i&&buf){if(go)bStartAt(0)}else bLoad(s,go)}
  else{audio.src=s.file;if(go)play()}
- try{if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,artwork:s.art?[{src:new URL(s.art,location.href).href}]:[]})}catch(e){}
+ try{if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist})}catch(e){}
  render();
 }
 function toBackup(){
@@ -320,7 +318,7 @@ function render(){
   const s=cur();
   if(!s)h=header('Now Playing')+'<div class="ls"><button class="r" disabled><span><b>Nothing playing</b></span></button></div>';
   else{
-   h=`<div class="npv"><div class="art">${s.art?`<img src="${esc(s.art)}" alt="">`:''}</div>
+   h=`<div class="npv">
    <div class="ov">
     <div class="nt"><button class="bk" data-a="${A(back)}" aria-label="Back">&lsaquo;</button><div><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></div></div>
     <div class="mid">
