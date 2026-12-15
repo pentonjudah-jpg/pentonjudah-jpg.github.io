@@ -6,7 +6,7 @@
 <title>My Handwriting Font</title>
 <meta name="description" content="Write the alphabet three times, take a picture, and type in your own handwriting.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M22 12C13 5 5 14 8 21c3 6 12 4 14-8 0 5 0 9 4 12' fill='none' stroke='%232340a8' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <nav class="steps" aria-label="Steps">
@@ -22,7 +22,7 @@
       <g id="strokes"></g>
     </svg>
   </header>
-  <p class="lead">Write every letter three times on paper and take a picture. This page cuts the letters out and makes them a font. When you type, each letter takes turns between your three versions, so no two in a row look the same.</p>
+  <p class="lead">Write every letter three times on paper and show them to your camera, three letters at a time. This page cuts the letters out and makes them a font. When you type, each letter takes turns between your three versions, so no two in a row look the same.</p>
 
   <div class="methods" role="radiogroup" aria-label="What are you writing on?">
     <label><input type="radio" name="method" value="sheet" checked> <span>Printed sheet <small>Most accurate</small></span></label>
@@ -30,13 +30,19 @@
   </div>
 
   <div class="how" data-for="sheet">
-    <p>Print the sheets and fill in each box with a dark pen. A felt tip or gel pen works best. Sit letters on the line, and let tails like g and y hang below it. Keep the four corner squares in the picture.</p>
-    <button class="plainbtn" id="printAll">Print all three sheets</button>
+    <svg id="example" viewBox="-1 0 548 128" role="img" aria-label="A letter g sitting on the red line is just right. Above the line is too high and below it is too low. A finished row has the letter a written three times."></svg>
+    <ol>
+      <li>Print the sheets. Each set has three letters, with an example of every letter in a gray box.</li>
+      <li>Write each letter three times with a black or dark blue pen, sitting on the red line. Don't touch the black edges.</li>
+      <li>Open the camera and hold up one set at a time, about a foot away. It takes the picture by itself when it sees all four corner squares.</li>
+    </ol>
   </div>
   <div class="how" data-for="plain" hidden>
-    <p>Use blank white paper and a dark pen. Copy the layout shown for each sheet: nine letters across, going down the page in order. Leave a finger's width between letters and between rows, and don't join them up.</p>
+    <p>Use blank white paper and a dark pen. Write one set of three letters at a time: the first letter three times across, the next letter below it, then the third. Leave a finger's width between letters. Then take a picture of just that set.</p>
   </div>
-  <div id="sheets" class="sheets"></div>
+  <div class="row go"><button class="plainbtn" id="printAll">Print all sheets (6 pages)</button><button class="main" id="useCam">Open camera</button><label class="file">Choose pictures<input type="file" id="photos" accept="image/*" multiple></label></div>
+  <div class="work"><figure data-for="sheet" class="how"><svg id="setpic" viewBox="-1 -1 264 245" role="img" aria-label="One set: a, b and c, each with a printed example and three boxes"></svg><figcaption>One set. This is all the camera needs to see.</figcaption></figure>
+  <div id="sheets"></div></div>
   <p class="fine">Lowercase is enough to get started. Your pictures stay on this computer and are never uploaded.</p>
 </main>
 
@@ -85,22 +91,24 @@
 <dialog id="corners">
   <h2>Drag the four corners</h2>
   <p id="corner-help"></p>
+  <label class="pick">This set is <select id="corner-set"></select></label>
   <div id="stage"><canvas id="photo"></canvas><svg id="quad"><polygon></polygon></svg></div>
   <div class="row"><button class="main" id="corner-go">Read letters</button><button class="plainbtn" id="corner-rotate">Rotate picture</button><button class="plainbtn" data-close>Cancel</button></div>
 </dialog>
 
 <dialog id="camera">
-  <h2>Hold up your page</h2>
-  <p>Turn the page sideways so it fills the picture. Keep it flat, still and well lit.</p>
-  <video id="video" playsinline muted></video>
-  <div class="row"><button class="main" id="snap">Take picture</button><button class="plainbtn" data-close>Cancel</button></div>
+  <h2>Show one set at a time</h2>
+  <p id="cam-say" role="status"></p>
+  <div id="cam-view"><video id="video" playsinline muted></video><svg id="cam-box" preserveAspectRatio="xMidYMid meet"></svg></div>
+  <div id="cam-got"></div>
+  <div class="row"><button class="main" id="snap">Take picture</button><button class="main" id="cam-done" data-close>Done</button></div>
 </dialog>
 
 <div id="toast" role="status"></div>
 <svg id="defs" aria-hidden="true"><defs></defs></svg>
 <div id="printout" aria-hidden="true"></div>
-<script src="reader.js"></script>
-<script src="font.js"></script>
-<script src="app.js"></script>
+<script src="reader.js?v=2"></script>
+<script src="font.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

@@ -1,30 +1,36 @@
 // Reads a photo of handwritten letters and turns each letter into smooth outlines.
 // Everything runs in the browser; photos are never uploaded.
 const Reader = (() => {
-  // ---- The sheet (all sizes in points, US Letter) ----
+  // ---- The sheets. Letters come in sets of three, each with its own corner squares ----
+  // All sizes are in points. A set is SET.w by SET.h and is read on its own.
   const PAGE = { w: 612, h: 792 };
-  const MARKS = [[40, 40], [572, 40], [572, 752], [40, 752]]; // clockwise from top left
-  const IDS = [[266, 40], [306, 40], [346, 40]];
-  const CELL = 56, GROUP_W = 182, ROW_H = 72.5, LEFT = 40, TOP = 72, LABEL_H = 13;
-  const BASE = 39, XH = 17, CAP = 32;
+  const SET = { w: 262, h: 243 };
+  const MARKS = [[13, 13], [249, 13], [249, 230], [13, 230]], MARK = 22; // clockwise from top left
+  const BITS = { x: 36, y: 8, s: 10, n: 10 };
+  const CELL = { w: 64, h: 57, x: 62, y: 31, gap: 5 }, SAMPLE = { x: 6, w: 50 };
+  const BASE = 40, XH = 19, CAP = 33, UNITS = 700 / CAP; // font units per point
   const SHEETS = [
     { id: 'lower', name: 'Lowercase', chars: 'abcdefghijklmnopqrstuvwxyz' },
     { id: 'upper', name: 'Capitals', chars: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' },
     { id: 'other', name: 'Numbers and punctuation', chars: '0123456789.,!?\'"()-:;&/$%+=' },
   ];
-  const cellBox = i => {
-    const g = Math.floor(i / 3);
-    return { x: LEFT + (g % 3) * GROUP_W + (i % 3) * CELL, y: TOP + Math.floor(g / 3) * ROW_H + LABEL_H };
-  };
-  const SITS_LOW = new Set('gjpqy,;\'"-+=()Q'); // characters whose bottom edge is not the baseline
-  const X_HEIGHT = new Set('acemnorsuvwxz');
+  const SETS = SHEETS.flatMap((s, g) => s.chars.match(/.{1,3}/g).map(chars => ({ group: g, chars })));
+  const cellBox = (row, v) => ({ x: CELL.x + v * CELL.w, y: CELL.y + row * (CELL.h + CELL.gap) });
+  const code = id => [1, 0, ...[16, 8, 4, 2, 1].map(b => id & b ? 1 : 0), ...[4, 2, 1].map(b => (id * 3 + 5) % 8 & b ? 1 : 0)];
+
+  // Where each character normally sits: [bottom, top] in font units.
+  const SITS = {};
+  const sits = (chars, b, t) => { for (const c of chars) SITS[c] = [b, t]; };
+  sits('acemnorsuvwxz', 0, 400); sits('bdfhkl', 0, 700); sits('t', 0, 560); sits('i', 0, 580); sits('j', -220, 580); sits('gpqy', -230, 400);
+  sits(SHEETS[1].chars + '!?&/$%', 0, 700); sits('0123456789', 0, 650); sits('.', 0, 70); sits(',', -90, 70); sits('\'"', 480, 690);
+  sits('()', -100, 720); sits('-', 200, 250); sits(':', 0, 330); sits(';', -90, 330); sits('+', 100, 420); sits('=', 140, 330); sits('Q', -60, 700);
 
   // ---- Photo to even-lit greyscale, 0 = black ink, 1 = paper ----
-  function normalize(canvas) {
+  function normalize(canvas, redOnly) { // the red guide line vanishes when only red light is read
     const W = canvas.width, H = canvas.height;
     const d = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
     const g = new Float32Array(W * H);
-    for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = d[j] * .3 + d[j + 1] * .59 + d[j + 2] * .11;
+    for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = redOnly ? d[j] : d[j] * .3 + d[j + 1] * .59 + d[j + 2] * .11;
     const B = Math.max(6, Math.round(Math.max(W, H) / 190)), bw = Math.ceil(W / B), bh = Math.ceil(H / B);
     let m = new Float32Array(bw * bh);
     const buf = [];
@@ -113,46 +119,59 @@ const Reader = (() => {
     return { d: out, W, H };
   }
 
-  // ---- Find the four corner targets on a printed sheet ----
-  function findMarks(img) {
-    const big = Math.max(img.W, img.H), { list } = blobs(img, .55);
-    const c = list.filter(b => b.n > 12 && b.w < big * .12);
-    const hits = [];
+  // ---- Find every set in view, any way up, mirrored or not ----
+  function findSets(img) {
+    const big = Math.max(img.W, img.H), { list } = blobs(img, .58);
+    const c = list.filter(b => b.n > 6 && b.w < big * .2), hits = [];
     for (const a of c) {
-      if (a.w < big * .008 || a.w / a.h > 2 || a.h / a.w > 2) continue;
-      const fill = a.n / (a.w * a.h); if (fill < .22 || fill > .78) continue;
+      if (a.w < 14 || a.w / a.h > 1.8 || a.h / a.w > 1.8) continue;
+      const fill = a.n / (a.w * a.h); if (fill < .2 || fill > .8) continue;
       for (const b of c) {
         if (b === a || b.x0 <= a.x0 || b.x1 >= a.x1 || b.y0 <= a.y0 || b.y1 >= a.y1) continue;
         const r = b.n / a.n;
-        if (r > .18 && r < .7 && b.n / (b.w * b.h) > .5 && Math.hypot(a.cx - b.cx, a.cy - b.cy) < a.w * .15) { hits.push({ x: b.cx, y: b.cy, s: a.w }); break; }
+        if (r > .12 && r < .75 && b.n / (b.w * b.h) > .5 && Math.hypot(a.cx - b.cx, a.cy - b.cy) < a.w * .17) { hits.push({ x: b.cx, y: b.cy, s: Math.sqrt(a.w * a.h) }); break; }
       }
     }
-    if (hits.length < 4 || hits.length > 14) return null;
-    let best = null, bestArea = 0;
-    const n = hits.length;
-    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) for (let e = b + 1; e < n; e++) for (let f = e + 1; f < n; f++) {
-      const q = [hits[a], hits[b], hits[e], hits[f]], s = q.map(p => p.s);
-      if (Math.max(...s) > Math.min(...s) * 2) continue;
-      const mx = q.reduce((t, p) => t + p.x, 0) / 4, my = q.reduce((t, p) => t + p.y, 0) / 4;
-      q.sort((p, r) => Math.atan2(p.y - my, p.x - mx) - Math.atan2(r.y - my, r.x - mx));
-      const area = Math.abs(q.reduce((t, p, i) => { const r = q[(i + 1) % 4]; return t + p.x * r.y - r.x * p.y; }, 0)) / 2;
-      if (area > bestArea) { bestArea = area; best = q.map(p => [p.x, p.y]); }
-    }
-    return bestArea > img.W * img.H * .05 ? best : null;
+    const out = new Map(), n = Math.min(hits.length, 24), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const near = (a, b) => { const d = dist(a, b) / ((a.s + b.s) / 2), m = Math.max(a.s, b.s) / Math.min(a.s, b.s); return m < 1.6 && d > 5.5 && d < 20; };
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) { if (!near(hits[a], hits[b])) continue;
+      for (let e = b + 1; e < n; e++) { if (!near(hits[a], hits[e]) || !near(hits[b], hits[e])) continue;
+        for (let f = e + 1; f < n; f++) {
+          if (!near(hits[a], hits[f]) || !near(hits[b], hits[f]) || !near(hits[e], hits[f])) continue;
+          const q = [hits[a], hits[b], hits[e], hits[f]], mx = q.reduce((t, p) => t + p.x, 0) / 4, my = q.reduce((t, p) => t + p.y, 0) / 4;
+          q.sort((p, r) => Math.atan2(p.y - my, p.x - mx) - Math.atan2(r.y - my, r.x - mx));
+          const s = [0, 1, 2, 3].map(i => dist(q[i], q[(i + 1) % 4]));
+          if (Math.max(s[0], s[2]) > 1.6 * Math.min(s[0], s[2]) || Math.max(s[1], s[3]) > 1.6 * Math.min(s[1], s[3])) continue;
+          const hit = identify(img, q.map(p => [p.x, p.y]));
+          if (hit) { hit.scale = (s[0] + s[1] + s[2] + s[3]) / (2 * (236 + 217)); if (!out.has(hit.set) || out.get(hit.set).fit < hit.fit) out.set(hit.set, hit); }
+        } } }
+    return [...out.values()].sort((a, b) => b.scale - a.scale);
   }
-  // Which way up is it, and which sheet is it?
-  function identify(img, quad) {
-    let best = null;
-    for (let r = 0; r < 4; r++) {
-      const q = quad.map((_, i) => quad[(i + r) % 4]), f = homography(MARKS, q);
-      const v = IDS.map(([x, y]) => {
-        let s = 0; for (let a = -3; a <= 3; a += 3) for (let b = -3; b <= 3; b += 3) s += sample(img, ...f(x + a, y + b));
-        return s / 9;
-      });
-      const k = v.indexOf(Math.min(...v)), gap = Math.min(...v.filter((_, i) => i !== k)) - v[k];
-      if (v[k] < .6 && (!best || gap > best.gap)) best = { quad: q, sheet: k, gap };
+  // Are the black boxes really where these four corners say? Corners borrowed from a neighbouring set fail this.
+  function boxFit(img, f, rows) {
+    const gaps = [], at = (x, y) => sample(img, ...f(x, y));
+    for (let r = 0; r < rows; r++) for (let v = 0; v < 3; v++) {
+      const { x, y } = cellBox(r, v), { w, h } = CELL;
+      for (const k of [.15, .5, .85]) {
+        for (const [ex, dx] of [[x, 6], [x + w, -6]]) gaps.push(at(ex + dx, y + h * k) - Math.min(at(ex, y + h * k), at(ex - 1, y + h * k), at(ex + 1, y + h * k)));
+        for (const [ey, dy] of [[y, 5], [y + h, -5]]) gaps.push(at(x + w * k, ey + dy) - Math.min(at(x + w * k, ey), at(x + w * k, ey - 1), at(x + w * k, ey + 1)));
+      }
     }
-    return best && best.gap > .25 ? best : null;
+    gaps.sort((a, b) => a - b); return gaps[Math.floor(gaps.length * .2)]; // four in five edges must show clearly
+  }
+  // The row of black squares at the top says which set this is, and which way up.
+  function identify(img, quad) {
+    for (const base of [quad, [...quad].reverse()]) for (let r = 0; r < 4; r++) {
+      const q = base.map((_, i) => base[(i + r) % 4]), f = homography(MARKS, q), v = [];
+      for (let i = 0; i < BITS.n; i++) {
+        let s = 0; for (const a of [-2, 0, 2]) for (const b of [-2, 0, 2]) s += sample(img, ...f(BITS.x + (i + .5) * BITS.s + a, BITS.y + BITS.s / 2 + b));
+        v.push(s / 9);
+      }
+      const lo = Math.min(...v), hi = Math.max(...v); if (hi - lo < .35) continue;
+      const bits = v.map(x => x < (lo + hi) / 2 ? 1 : 0), id = bits.slice(2, 7).reduce((t, b) => t * 2 + b, 0);
+      if (id < SETS.length && code(id).every((b, i) => b === bits[i])) { const fit = boxFit(img, f, SETS[id].chars.length); if (fit > .3) return { quad: q, set: id, fit }; }
+    }
+    return null;
   }
 
   // ---- Outline tracing (marching squares), outer edges clockwise ----
@@ -224,56 +243,64 @@ const Reader = (() => {
     const h = new Uint32Array(101); let n = 0;
     for (const [x0, y0, x1, y1] of boxes) for (let y = y0 | 0; y < y1 && y < img.H; y++) for (let x = x0 | 0; x < x1 && x < img.W; x++) { h[Math.floor(img.d[y * img.W + x] * 100)]++; n++; }
     let s = 0, p = 0; while (p < 100 && s < n * .007) s += h[p++];
-    return Math.max(.45, Math.min(.8, (1 + p / 100) / 2));
+    return { t: Math.max(.45, Math.min(.74, (1 + p / 100) / 2)), dark: p / 100 };
   }
 
-  // letters: [{ch, v, parts, base}] -> glyph set. `fixedK` keeps capitals in proportion to lowercase.
-  function finish(img, lab, t, letters, sheet, fixedK) {
-    for (const l of letters) { l.top = Math.min(...l.parts.map(p => p.y0)); l.bot = Math.max(...l.parts.map(p => p.y1)) + 1; }
-    const ruler = letters.filter(l => sheet.id === 'lower' ? X_HEIGHT.has(l.ch) : sheet.id === 'upper' ? l.ch !== 'Q' && l.ch !== 'J' : /\d/.test(l.ch));
-    const goal = { lower: 400, upper: 690, other: 640 }[sheet.id];
-    const k = fixedK || goal / median((ruler.length ? ruler : letters).map(l => l.bot - l.top));
+  const bottom = l => Math.max(...l.parts.map(p => p.y1)) + 1, topOf = l => Math.min(...l.parts.map(p => p.y0));
+  // letters: [{ch, v, parts, base}] -> { a: [glyph, glyph, glyph] }
+  function finish(img, lab, t, letters, k) {
     const glyphs = {};
     for (const l of letters) {
       const g = toGlyph(cut(img, lab, l.parts, t), l.base, k);
       if (g) (glyphs[l.ch] ||= [null, null, null])[l.v] = g;
     }
-    return { glyphs, k };
+    return glyphs;
   }
 
-  // ---- Printed sheet ----
-  const S = 3.5; // output pixels per point
-  function readSheet(img, quad, sheetIndex, ratio) {
-    const sheet = SHEETS[sheetIndex];
-    const page = warp(img, quad, MARKS.map(p => p.map(v => v * S)), PAGE.w * S, PAGE.h * S);
-    for (let i = 0; i < sheet.chars.length; i++) { // wipe the small printed labels
-      const b = cellBox(i * 3);
-      for (let y = Math.round((b.y - LABEL_H) * S); y < (b.y - 1) * S; y++) for (let x = Math.round((b.x - 2) * S); x < (b.x + 16) * S; x++) page.d[y * page.W + x] = 1;
+  // ---- One set from a printed sheet ----
+  const S = 5; // output pixels per point
+  // If a guide line still shows (black and white printers), take it out wherever no pen stroke crosses it.
+  function dropLine(img, x0, x1, y, t) {
+    const R = Math.round(3.2 * S), W = img.W, runs = [];
+    const run = x => {
+      let best = -1; for (let k = 0; k <= 1.8 * S; k++) { if (img.d[(y + k) * W + x] < t) { best = y + k; break; } if (img.d[(y - k) * W + x] < t) { best = y - k; break; } }
+      if (best < 0) return null;
+      let a = best, b = best; while (best - a < R && img.d[(a - 1) * W + x] < t) a--; while (b - best < R && img.d[(b + 1) * W + x] < t) b++;
+      return [a, b];
+    };
+    for (const [p, q] of [[x0, x0 + 6 * S], [x1 - 6 * S, x1]]) for (let x = p; x < q; x++) { const r = run(x); if (r) runs.push(r[1] - r[0] + 1); }
+    if (runs.length < 4 * S) return;
+    const thick = median(runs) + 2; if (thick > 2.6 * S) return;
+    const kill = []; for (let x = x0; x < x1; x++) { const r = run(x); if (r && r[1] - r[0] + 1 <= thick) kill.push([x, r]); }
+    for (const [x, r] of kill) for (let v = r[0] - 2; v <= r[1] + 2; v++) img.d[v * W + x] = 1;
+  }
+  function readSet(img, quad, setIndex) {
+    const chars = SETS[setIndex].chars, total = chars.length * 3, none = { glyphs: {}, found: 0, total, dark: 1 };
+    const page = warp(img, quad, MARKS.map(p => p.map(v => v * S)), SET.w * S, SET.h * S);
+    const IN = 2.6, cells = [];
+    for (let r = 0; r < chars.length; r++) for (let v = 0; v < 3; v++) { const b = cellBox(r, v); cells.push({ r, v, x0: Math.round((b.x + IN) * S), y0: Math.round((b.y + IN) * S), x1: Math.round((b.x + CELL.w - IN) * S), y1: Math.round((b.y + CELL.h - IN) * S), top: b.y }); }
+    const clean = { W: page.W, H: page.H, d: new Float32Array(page.d.length).fill(1) }; // only the insides of the boxes
+    for (const c of cells) for (let y = c.y0; y < c.y1; y++) for (let x = c.x0; x < c.x1; x++) clean.d[y * page.W + x] = page.d[y * page.W + x];
+    const { t, dark } = inkLevel(clean, cells.map(c => [c.x0, c.y0, c.x1, c.y1]));
+    if (dark > .84) return none;
+    for (const c of cells) for (const h of [BASE, BASE - XH]) dropLine(clean, c.x0, c.x1, Math.round((c.top + h) * S), t);
+    const { lab, list } = blobs(clean, t), letters = [];
+    for (const c of cells) {
+      const mine = list.filter(p => p.cx >= c.x0 && p.cx < c.x1 && p.cy >= c.y0 && p.cy < c.y1 && p.n >= 14
+        // leftover slivers of the box edge
+        && !((p.x0 <= c.x0 + 1 || p.x1 >= c.x1 - 2) && p.w < 3 * S) && !((p.y0 <= c.y0 + 1 || p.y1 >= c.y1 - 2) && p.h < 3 * S && p.w > 4 * S));
+      if (!mine.length) continue;
+      const big = Math.max(...mine.map(p => p.n)), parts = mine.filter(p => p.n > big * .03);
+      letters.push({ ch: chars[c.r], v: c.v, parts, base: (c.top + BASE) * S });
     }
-    const n = sheet.chars.length * 3, boxes = [];
-    for (let i = 0; i < n; i++) { const b = cellBox(i); boxes.push([(b.x + 3) * S, (b.y + 3) * S, (b.x + CELL - 3) * S, (b.y + CELL - 3) * S]); }
-    const t = inkLevel(page, boxes), { lab, list } = blobs(page, t), cells = new Map();
-    for (const p of list) {
-      if (p.n < 14 || p.w > CELL * 1.6 * S || p.h > CELL * 1.6 * S) continue;
-      for (let i = 0; i < n; i++) {
-        const b = cellBox(i), x = p.cx / S - b.x, y = p.cy / S - b.y;
-        if (x > 0 && x < CELL && y > -4 && y < CELL + 3) { cells.has(i) ? cells.get(i).push(p) : cells.set(i, [p]); break; }
-      }
-    }
-    const letters = [];
-    for (const [i, parts] of cells) {
-      const big = Math.max(...parts.map(p => p.n)), b = cellBox(i);
-      letters.push({ ch: sheet.chars[Math.floor(i / 3)], v: i % 3, parts: parts.filter(p => p.n > big * .03), base: (b.y + BASE) * S });
-    }
-    if (!letters.length) return { glyphs: {}, found: 0, total: n };
-    const off = letters.filter(l => !SITS_LOW.has(l.ch)).map(l => Math.max(...l.parts.map(p => p.y1)) + 1 - l.base);
-    const shift = off.length ? median(off) : 0;
-    letters.forEach(l => l.base += shift);
-    const r = finish(page, lab, t, letters, sheet, ratio);
-    return { glyphs: r.glyphs, ratio: r.k, found: letters.length, total: n };
+    if (!letters.length) return none;
+    // Written too high or too low? Line each letter's three versions up with where that letter belongs.
+    const off = l => bottom(l) - l.base, firm = letters.filter(l => SITS[l.ch][0] === 0), all = firm.length ? median(firm.map(off)) : 0;
+    for (const ch of chars) { const trio = letters.filter(l => l.ch === ch), o = SITS[ch][0] === 0 && trio.length ? median(trio.map(off)) : all; trio.forEach(l => l.base += o); }
+    return { glyphs: finish(clean, lab, t, letters, UNITS / S), found: letters.length, total, dark };
   }
 
-  // ---- Plain paper: letters in order, nine across ----
+  // ---- Plain paper: one letter per row, three across ----
   function split1d(items, n, lo, hi) { // split into n groups along one axis
     const s = [...items].sort((a, b) => a[lo] - b[lo]), runs = [];
     for (const p of s) { const r = runs[runs.length - 1]; if (r && p[lo] <= r.hi) { r.items.push(p); r.hi = Math.max(r.hi, p[hi]); } else runs.push({ lo: p[lo], hi: p[hi], items: [p] }); }
@@ -289,35 +316,19 @@ const Reader = (() => {
     for (let k = 0; k < 20; k++) { const g = c.map(() => []); big.forEach(p => g[near(mid(p))].push(mid(p))); c = c.map((q, i) => g[i].length ? g[i].reduce((a, b) => a + b) / g[i].length : q); }
     const out = c.map(() => []); s.forEach(p => out[near(mid(p))].push(p)); return out;
   }
-  function readPlain(img, quad, sheetIndex) {
-    const sheet = SHEETS[sheetIndex], side = (a, b) => Math.hypot(quad[a][0] - quad[b][0], quad[a][1] - quad[b][1]);
-    const w = (side(0, 1) + side(3, 2)) / 2, h = (side(0, 3) + side(1, 2)) / 2, z = 2600 / Math.max(w, h), W = Math.round(w * z), H = Math.round(h * z);
-    const m = .025, page = warp(img, quad, [[W * m, H * m], [W * (1 - m), H * m], [W * (1 - m), H * (1 - m)], [W * m, H * (1 - m)]], W, H); // a little slack around the box
-    const t = inkLevel(page, [[0, 0, W, H]]), { lab, list } = blobs(page, t);
-    const ok = list.filter(p => p.n > 25 && p.w < W * .3 && p.h < H * .3 && !(p.x0 < 3 || p.y0 < 3 || p.x1 > W - 4 || p.y1 > H - 4));
-    if (ok.length < sheet.chars.length) return { glyphs: {}, found: 0, total: sheet.chars.length * 3 };
-    const typical = median(ok.map(p => p.n)), parts = ok.filter(p => p.n > typical * .025);
-    const rows = Math.ceil(sheet.chars.length / 3), letters = [], lines = [];
-    split1d(parts, rows, 'y0', 'y1').forEach((row, r) => {
-      const chars = sheet.chars.slice(r * 3, r * 3 + 3), mine = [];
-      if (!row.length) return;
-      split1d(row, chars.length * 3, 'x0', 'x1').forEach((ps, i) => { if (ps.length) mine.push({ ch: chars[Math.floor(i / 3)], v: i % 3, parts: ps }); });
-      lines.push(mine); letters.push(...mine);
-    });
-    // Find the line each row sits on, allowing for rows that slope.
-    const at = l => ({ x: (Math.min(...l.parts.map(p => p.x0)) + Math.max(...l.parts.map(p => p.x1))) / 2, y: Math.max(...l.parts.map(p => p.y1)) + 1 });
-    const info = lines.map(row => {
-      const firm = row.filter(l => !SITS_LOW.has(l.ch)), round = row.filter(l => '()'.includes(l.ch)), pts = (firm.length ? firm : round.length ? round : row).map(at), slopes = [];
-      if (firm.length) for (const a of pts) for (const b of pts) if (b.x - a.x > W * .3) slopes.push((b.y - a.y) / (b.x - a.x));
-      return { pts, slope: slopes.length > 5 ? median(slopes) : null };
-    });
-    const known = info.filter(i => i.slope !== null).map(i => i.slope), usual = known.length ? median(known) : 0;
-    lines.forEach((row, i) => {
-      const k = info[i].slope ?? usual, c = median(info[i].pts.map(p => p.y - k * p.x));
-      row.forEach(l => l.base = c + k * at(l).x);
-    });
-    const r = finish(page, lab, t, letters, sheet);
-    return { glyphs: r.glyphs, found: letters.length, total: sheet.chars.length * 3 };
+  function readPlain(img, quad, setIndex) {
+    const chars = SETS[setIndex].chars, side = (a, b) => Math.hypot(quad[a][0] - quad[b][0], quad[a][1] - quad[b][1]);
+    const w = (side(0, 1) + side(3, 2)) / 2, h = (side(0, 3) + side(1, 2)) / 2, z = 1100 / Math.max(w, h), W = Math.round(w * z), H = Math.round(h * z);
+    const m = .02, page = warp(img, quad, [[W * m, H * m], [W * (1 - m), H * m], [W * (1 - m), H * (1 - m)], [W * m, H * (1 - m)]], W, H); // a little slack around the box
+    const { t } = inkLevel(page, [[0, 0, W, H]]), { lab, list } = blobs(page, t), none = { glyphs: {}, found: 0, total: chars.length * 3 };
+    const ok = list.filter(p => p.n > 25 && p.w < W * .5 && p.h < H * .6 && !(p.x0 < 3 || p.y0 < 3 || p.x1 > W - 4 || p.y1 > H - 4));
+    if (ok.length < chars.length) return none;
+    const big = Math.max(...ok.map(p => p.n)), parts = ok.filter(p => p.n > big * .015), letters = [];
+    split1d(parts, chars.length, 'y0', 'y1').forEach((row, r) => { if (row.length) split1d(row, 3, 'x0', 'x1').forEach((ps, v) => { if (ps.length) letters.push({ ch: chars[r], v, parts: ps, r }); }); });
+    const tall = letters.filter(l => SITS[l.ch][1] - SITS[l.ch][0] >= 320), use = tall.length ? tall : letters;
+    const k = median(use.map(l => (SITS[l.ch][1] - SITS[l.ch][0]) / (bottom(l) - topOf(l))));
+    for (let r = 0; r < chars.length; r++) { const row = letters.filter(l => l.r === r); if (row.length) { const b = median(row.map(bottom)) + SITS[chars[r]][0] / k; row.forEach(l => l.base = b); } }
+    return { glyphs: finish(page, lab, t, letters, k), found: letters.length, total: chars.length * 3 };
   }
 
   // ---- A letter drawn on screen ----
@@ -342,5 +353,5 @@ const Reader = (() => {
     return s;
   }
 
-  return { PAGE, MARKS, IDS, SHEETS, CELL, LABEL_H, BASE, XH, CAP, SIDE, cellBox, normalize, findMarks, identify, readSheet, readPlain, readDrawing, path };
+  return { PAGE, SET, SETS, MARKS, MARK, BITS, SHEETS, CELL, SAMPLE, BASE, XH, CAP, SITS, code, cellBox, normalize, findSets, readSet, readPlain, readDrawing, path };
 })();

@@ -1,12 +1,12 @@
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const { SHEETS } = Reader, ALL = SHEETS.map(s => s.chars).join('');
+const { SHEETS, SETS } = Reader, ALL = SHEETS.map(s => s.chars).join('');
 const CENTER = '⁣'; // invisible mark at the start of a centered line
 
 // ---- Saved state ----
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('hand-' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem('hand-' + k, JSON.stringify(v)); return true; } catch { return false; } };
+if (load('format', 1) !== 2) { save('glyphs', {}); save('format', 2); } // letters read by the first version came out garbled
 let glyphs = load('glyphs', {}); // { a: [glyph|null, glyph|null, glyph|null] }
-let ratio = load('ratio', null);
 const opts = Object.assign({ paper: 'college', space: '1', page: 'letter', ink: '#1d2b6b', size: 21, pen: 10, mess: 3 }, load('opts', {}));
 
 let toastTimer;
@@ -35,36 +35,54 @@ document.addEventListener('click', e => {
   $('#strokes').innerHTML = word.map(([x, d, a], i) => `<path pathLength="1" class="${a ? 'a' : ''}" transform="translate(${x})" style="animation-delay:${.2 + i * .34}s" d="${d}"/>`).join('');
 }
 
-// ---- The sheet to print ----
+// ---- The sheets to print ----
 const esc = c => ({ '&': '&amp;', '<': '&lt;', '"': '&quot;' }[c] || c);
-function sheetSVG(n, plain) {
-  const R = Reader, s = SHEETS[n]; let o = '';
-  if (plain) {
-    for (let i = 0; i < s.chars.length * 3; i++) {
-      const g = Math.floor(i / 3), c = g % 3 * 3 + i % 3;
-      o += `<text x="${62 + c * 61}" y="${96 + Math.floor(g / 3) * 78}" font-size="40" text-anchor="middle" fill="#1e2740" font-family="Andika,sans-serif">${esc(s.chars[g])}</text>`;
-    }
-    return o;
-  }
-  for (const [x, y] of R.MARKS) o += `<path d="M${x - 14} ${y - 14}h28v28h-28zM${x - 10} ${y - 10}v20h20v-20z" fill="#000" fill-rule="evenodd"/><rect x="${x - 6}" y="${y - 6}" width="12" height="12"/>`;
-  R.IDS.forEach(([x, y], i) => o += `<rect x="${x - 7}" y="${y - 7}" width="14" height="14" fill="${i === n ? '#000' : 'none'}" ${i === n ? '' : 'stroke="#c9dcee" stroke-width=".8"'}/>`);
-  for (let i = 0; i < s.chars.length * 3; i++) {
-    const { x, y } = R.cellBox(i);
-    if (i % 3 === 0) o += `<text x="${x + 1}" y="${y - 3}" font-size="11" fill="#6d86a3" font-family="Andika,Helvetica,Arial,sans-serif">${esc(s.chars[i / 3])}</text>`;
-    o += `<rect x="${x}" y="${y}" width="${R.CELL}" height="${R.CELL}" fill="none" stroke="#c9dcee" stroke-width=".7"/><path d="M${x} ${y + R.BASE}h${R.CELL}" stroke="#bcd3ea" stroke-width=".9"/><path d="M${x} ${y + R.BASE - R.XH}h${R.CELL}M${x} ${y + R.BASE - R.CAP}h${R.CELL}" stroke="#d6e4f2" stroke-width=".6" stroke-dasharray="3 2.5"/>`;
-  }
-  return o + `<text x="306" y="762" font-size="9.5" text-anchor="middle" fill="#6d86a3" font-family="Andika,Helvetica,Arial,sans-serif">Write one letter in each box with a dark pen. Keep all four corner squares in the picture.</text>`;
+const FONT = 'font-family="Andika,Helvetica,Arial,sans-serif"', HAND = 'font-family="PatrickHand,\'Comic Sans MS\',cursive"';
+const { SET, CELL, BASE, XH, SAMPLE } = Reader;
+const hand = (ch, x, y, color = '#000', extra = '') => `<text transform="translate(${x} ${y})${extra}" font-size="44" text-anchor="middle" fill="${color}" ${HAND}>${esc(ch)}</text>`;
+// One writing box: black edges, red line to sit on, dashed line for the tops of small letters.
+const box = (x, y, w, edge = 1.7) => `<path d="M${x} ${y + BASE - XH}h${w}" stroke="#ff8095" stroke-width=".8" stroke-dasharray="3 2.5"/><path d="M${x} ${y + BASE}h${w}" stroke="#ff3355" stroke-width="1.2"/><rect x="${x}" y="${y}" width="${w}" height="${CELL.h}" fill="none" stroke="#000" stroke-width="${edge}"/>`;
+function setSVG(id) {
+  const R = Reader, chars = SETS[id].chars; let o = `<rect width="${SET.w}" height="${SET.h}" fill="#fff" stroke="#8a93a5" stroke-width=".6" stroke-dasharray="2 3"/>`;
+  const m = R.MARK / 2, u = R.MARK / 7;
+  for (const [x, y] of R.MARKS) o += `<path d="M${x - m} ${y - m}h${2 * m}v${2 * m}h${-2 * m}zM${x - m + u} ${y - m + u}v${5 * u}h${5 * u}v${-5 * u}z" fill="#000" fill-rule="evenodd"/><rect x="${x - 1.5 * u}" y="${y - 1.5 * u}" width="${3 * u}" height="${3 * u}"/>`;
+  R.code(id).forEach((b, i) => { if (b) o += `<rect x="${R.BITS.x + i * R.BITS.s}" y="${R.BITS.y}" width="${R.BITS.s + .1}" height="${R.BITS.s}"/>`; });
+  o += `<text x="228" y="18" font-size="13" font-weight="700" text-anchor="end" ${FONT}>${chars.split('').map(esc).join('&#160;&#160;')}</text>`;
+  chars.split('').forEach((ch, row) => {
+    const { y } = R.cellBox(row, 0);
+    o += `<rect x="${SAMPLE.x}" y="${y}" width="${SAMPLE.w}" height="${CELL.h}" fill="#f1f1f1"/>` + box(SAMPLE.x, y, SAMPLE.w, .5) + hand(ch, SAMPLE.x + SAMPLE.w / 2, y + BASE);
+    for (let v = 0; v < 3; v++) o += box(R.cellBox(row, v).x, y, CELL.w);
+  });
+  return o + `<text x="131" y="234" font-size="8.5" text-anchor="middle" ${FONT}>Copy the gray example into the three boxes.</text>`;
 }
+// Where a letter goes in its box, and what a finished row looks like. Used on the page and on the printout.
+function exampleArt() {
+  const demo = (x, dy, ok, label) => `<g transform="translate(${x} 22) scale(1.3)">${box(0, 0, CELL.w)}<clipPath id="c${x}"><rect y="-14" width="64" height="85"/></clipPath><g clip-path="url(#c${x})">${hand('g', 32, BASE + dy, ok ? '#1d2b6b' : '#777')}</g></g><text x="${x + 41.6}" y="122" font-size="12" font-weight="700" text-anchor="middle" fill="${ok ? '#14633c' : '#a3202c'}" ${FONT}>${ok ? '✓' : '✗'} ${label}</text>`;
+  const row = [0, 1, 2].map(v => box(50 + v * 64, 0, 64) + hand('a', [81, 148, 208][v], BASE + [.5, -1, 1][v], '#1d2b6b', [' rotate(-5)', ' rotate(6) scale(1.1 .95)', ' rotate(-1) scale(.94 1.08)'][v])).join('');
+  return `<text x="0" y="12" font-size="11.5" ${FONT}>Where the letter goes in the box</text>${demo(0, 0, true, 'Just right')}${demo(97, -17, false, 'Too high')}${demo(194, 11, false, 'Too low')}
+    <text x="302" y="12" font-size="11.5" ${FONT}>What a finished row looks like</text><g transform="translate(302 30)"><rect width="50" height="${CELL.h}" fill="#f1f1f1"/>${box(0, 0, 50, .5)}${hand('a', 25, BASE)}${row}</g>
+    <text x="327" y="102" font-size="9.5" text-anchor="middle" ${FONT}>example</text><text x="448" y="102" font-size="9.5" text-anchor="middle" ${FONT}>your three versions</text>`;
+}
+const setsOf = g => SETS.map((s, i) => i).filter(i => SETS[i].group === g);
+function pageSVG(p) { // two pages per group
+  const ids = setsOf(p >> 1), first = !(p & 1), mine = first ? ids.slice(0, 4) : ids.slice(4);
+  const tips = ['Use a black or dark blue pen. A felt tip or gel pen is best. Don\'t use red.', 'Sit each letter on the red line. Tails, like on g and y, hang below it.', 'Stay inside the black box without touching its edges.', 'Write it your normal way each time. Small differences are good.'];
+  return `<svg viewBox="0 0 612 792"><rect width="612" height="792" fill="#fff"/>` + (first ? `<text x="36" y="42" font-size="16" font-weight="700" ${FONT}>${SHEETS[p >> 1].name}: how to fill in the boxes</text><g transform="translate(36 56)">${exampleArt()}</g>${tips.map((t, i) => `<text x="36" y="${204 + i * 17}" font-size="11.5" ${FONT}>${i + 1}. ${t}</text>`).join('')}` : '')
+    + mine.map((id, i) => { const k = i + (first ? 2 : 0); return `<g transform="translate(${36 + k % 2 * 278} ${24 + (k >> 1) * 249})">${setSVG(id)}</g>`; }).join('') + '</svg>';
+}
+
 const method = () => $('[name=method]:checked').value;
+const gotSet = id => SETS[id].chars.split('').reduce((t, c) => t + versions(c).length, 0);
+const peek = id => SETS[id].chars.split('').map(ch => { const g = versions(ch)[0]; return g ? `<svg viewBox="${g.w / 2 - 400} -760 800 1060"><path transform="scale(1 -1)" d="${Reader.path(g)}"/></svg>` : `<i>${esc(ch)}</i>`; }).join('');
+const nextSet = () => { const i = SETS.findIndex((_, i) => !gotSet(i)); return i < 0 ? 0 : i; };
 function drawSheets() {
   const plain = method() === 'plain';
   $$('.how').forEach(h => h.hidden = h.dataset.for !== method());
-  $('#sheets').innerHTML = SHEETS.map((s, i) => {
-    const have = s.chars.split('').filter(c => versions(c).length).length;
-    return `<section class="sheet"><svg class="thumb" viewBox="0 0 612 792" role="img" aria-label="${s.name} sheet layout">${sheetSVG(i, plain)}</svg>
-    <h2>${s.name}</h2><p class="${have ? 'done' : ''}">${have ? `${have} of ${s.chars.length} characters added` : 'Not added yet'}</p>
-    <div class="row">${plain ? '' : `<button class="plainbtn" data-print="${i}">Print</button>`}<label class="file">Choose picture<input type="file" accept="image/*" data-photo="${i}"></label><button class="plainbtn" data-cam="${i}">Use camera</button></div></section>`;
-  }).join('');
+  $('#printAll').hidden = plain;
+  $('#example').innerHTML = exampleArt();
+  $('#setpic').innerHTML = setSVG(0);
+  $('#sheets').innerHTML = SHEETS.map((s, g) => `<section class="group"><div class="ghead"><h2>${s.name}</h2>${plain ? '' : `<button class="plainbtn" data-print="${g}">Print (2 pages)</button>`}</div>
+    <div class="tiles">${setsOf(g).map(id => { const n = gotSet(id), all = SETS[id].chars.length * 3; return `<div class="tile ${n ? 'done' : ''}"><div class="peek">${peek(id)}</div><span>${n ? (n >= all ? 'Done' : `${n} of ${all}`) : 'Not yet'}</span></div>`; }).join('')}</div></section>`).join('');
 }
 $$('[name=method]').forEach(r => r.onchange = drawSheets);
 
@@ -78,68 +96,93 @@ function printSVGs(list, size) {
   $('#printout').innerHTML = list.join(''); ready = true;
   setTimeout(() => window.print(), 60);
 }
-const printSheets = ids => printSVGs(ids.map(i => `<svg viewBox="0 0 612 792">${sheetSVG(i)}</svg>`), opts.page);
+const printSheets = groups => { const go = () => printSVGs(groups.flatMap(g => [pageSVG(g * 2), pageSVG(g * 2 + 1)]), opts.page); document.fonts.load('44px PatrickHand').then(go, go); };
 $('#printAll').onclick = () => printSheets([0, 1, 2]);
 
-// ---- Getting a picture ----
-let job = null; // { sheet, canvas, img }
-async function openPhoto(file, sheet) {
-  let src;
-  try { src = await createImageBitmap(file); }
-  catch { toast('This browser can\'t open that picture. Save it as a JPEG or PNG and try again.'); return; }
-  startJob(src, src.width, src.height, sheet);
-}
-function startJob(src, w, h, sheet) {
-  const z = Math.min(1, 3000 / Math.max(w, h)), c = document.createElement('canvas');
-  c.width = Math.round(w * z); c.height = Math.round(h * z); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
-  job = { sheet, canvas: c };
-  toast('Reading your letters…');
-  setTimeout(() => {
-    if (method() === 'plain') { toastOff(); return askCorners(false); }
-    job.img = Reader.normalize(c);
-    const q = Reader.findMarks(job.img), id = q && Reader.identify(job.img, q);
-    if (!id) { toastOff(); return askCorners(true); }
-    accept(Reader.readSheet(job.img, id.quad, id.sheet, id.sheet ? ratio : null), id.sheet, id.sheet === 0);
-  }, 40);
+// ---- Getting pictures ----
+let job = null; // { set, canvas, img, marked }
+const spaced = id => SETS[id].chars.split('').join(' ');
+const shrink = (src, w, h, max) => { const z = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * z); c.height = Math.round(h * z); c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, c.width, c.height); return c; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function openPhotos(files) {
+  const read = [], best = {}; let lost = null, missed = 0;
+  toast('Reading your letters…'); await wait(40);
+  for (const file of files) {
+    let src;
+    try { src = await createImageBitmap(file); } catch { toast('This browser can\'t open that picture. Save it as a JPEG or PNG and try again.'); return; }
+    const canvas = shrink(src, src.width, src.height, 3000);
+    if (method() === 'plain') { job = { canvas, set: nextSet() }; toastOff(); return askCorners(false); }
+    const img = Reader.normalize(canvas, true), seen = Reader.findSets(Reader.normalize(canvas));
+    const good = seen.map(s => ({ id: s.set, r: Reader.readSet(img, s.quad, s.set) })).filter(x => x.r.found);
+    good.forEach((x, i) => { // the same set can be in several pictures: keep the clearest
+      const score = x.r.found * 10 + seen.find(s => s.set === x.id).scale; if (score <= (best[x.id] || 0)) return;
+      best[x.id] = score; store(x.id, x.r); if (!read.includes(x.id)) read.push(x.id);
+    });
+    if (!good.length) { missed++; if (!seen.length) lost = canvas; }
+    await wait(0);
+  }
+  if (!read.length && lost && files.length === 1) { job = { canvas: lost, set: nextSet() }; toastOff(); return askCorners(true); }
+  if (!read.length) return toast('The boxes in that picture look empty. Use a darker pen or more light.');
+  finishRead(read, missed);
 }
 const toastOff = () => $('#toast').classList.remove('on');
-function accept(r, sheet, setRatio) {
-  const name = SHEETS[sheet].name.toLowerCase();
-  if (r.found < 3) { toast('No letters found in that picture. Use a darker pen or more light, and keep the whole page in view.'); return; }
-  for (const c of SHEETS[sheet].chars) delete glyphs[c];
-  Object.assign(glyphs, r.glyphs);
-  if (sheet === 0) { ratio = setRatio ? r.ratio : null; save('ratio', ratio); }
-  keep(); drawSheets(); go('check');
-  toast(r.found === r.total ? `Read all ${r.total} from your ${name} page.` : `Read ${r.found} of ${r.total} from your ${name} page. Click an empty box to draw what's missing.`);
+function store(id, r) { for (const c of SETS[id].chars) delete glyphs[c]; Object.assign(glyphs, r.glyphs); keep(); }
+function finishRead(ids, missed = 0) {
+  drawSheets();
+  const short = ids.filter(id => gotSet(id) < SETS[id].chars.length * 3);
+  toast(`Read ${ids.length > 4 ? `${ids.length} sets` : ids.map(spaced).join(', ')}.` + (short.length ? ` Some boxes in ${short.map(spaced).join(', ')} were empty or unclear.` : '') + (missed ? ` ${missed} picture${missed > 1 ? 's' : ''} couldn't be read.` : ''));
 }
 function keep() { if (!save('glyphs', glyphs)) toast('This browser won\'t save your letters. Download the font before you close this page.'); }
+$('#photos').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) openPhotos(f); };
+document.addEventListener('click', e => { const p = e.target.dataset?.print; if (p !== undefined) printSheets([+p]); });
 
-document.addEventListener('change', e => { const i = e.target.dataset?.photo; if (i !== undefined && e.target.files[0]) { openPhoto(e.target.files[0], +i); e.target.value = ''; } });
-
-// Camera
-let stream, camSheet;
-document.addEventListener('click', async e => {
-  const p = e.target.dataset?.print, c = e.target.dataset?.cam;
-  if (p !== undefined) printSheets([+p]);
-  if (c === undefined) return;
-  camSheet = +c;
+// ---- Camera: watches for a set, takes several looks, keeps the sharpest ----
+let stream, camRead = [];
+const say = t => $('#cam-say').textContent = t;
+$('#useCam').onclick = async () => {
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 3840 }, height: { ideal: 2160 }, facingMode: 'environment' } }); }
-  catch { toast('The camera isn\'t available. Allow camera access in your browser, or choose a picture instead.'); return; }
-  $('#video').srcObject = stream; $('#video').play(); $('#camera').showModal();
-});
-$('#camera').addEventListener('close', () => { stream?.getTracks().forEach(t => t.stop()); $('#video').srcObject = null; });
+  catch { toast('The camera isn\'t available. Allow camera access in your browser, or choose pictures instead.'); return; }
+  const plain = method() === 'plain', v = $('#video');
+  camRead = []; $('#cam-got').innerHTML = ''; $('#cam-box').innerHTML = ''; $('#snap').hidden = !plain; $('#cam-done').hidden = plain;
+  say(plain ? 'Write one set of three letters, hold it up, and take the picture.' : 'Hold one set of three letters up to the camera. It takes the picture by itself.');
+  v.srcObject = stream; $('#camera').showModal(); await v.play().catch(() => {});
+  if (!plain) watch(stream);
+};
+async function watch(mine) {
+  const v = $('#video'); let looks = [], target = -1;
+  while (stream === mine && $('#camera').open) {
+    await wait(120);
+    if (!v.videoWidth) continue;
+    const c = shrink(v, v.videoWidth, v.videoHeight, 2200), seen = Reader.findSets(Reader.normalize(c)), next = seen.find(s => !camRead.includes(s.set)), show = next || seen[0];
+    $('#cam-box').setAttribute('viewBox', `0 0 ${c.width} ${c.height}`);
+    $('#cam-box').innerHTML = show ? `<polygon points="${show.quad.join(' ')}" class="${next ? '' : 'got'}" vector-effect="non-scaling-stroke"/>` : '';
+    if (next && next.fit < .35 && next.scale > 1.5) { say('Hold it flat and still.'); continue; }
+    if (!next) { target = -1; looks = []; if (show) say(`Got ${spaced(show.set)}. Hold up the next set.`); continue; }
+    if (next.scale < 1.5) { say('Move a little closer.'); continue; }
+    if (next.set !== target) { target = next.set; looks = []; }
+    say(`Reading ${spaced(target)}. Hold still…`);
+    looks.push(Reader.readSet(Reader.normalize(c, true), next.quad, next.set));
+    if (looks.length < 4) continue;
+    const best = looks.reduce((a, b) => b.found - b.dark * 3 > a.found - a.dark * 3 ? b : a); looks = [];
+    if (!best.found) { say(`I can see ${spaced(target)}, but the boxes look empty. Try more light or a darker pen.`); await wait(1500); continue; }
+    store(target, best); camRead.push(target);
+    $('#cam-got').insertAdjacentHTML('afterbegin', `<div class="peek">${peek(target)}</div>`);
+    say(`Got ${spaced(target)}${best.found < best.total ? ` (${best.found} of ${best.total} boxes)` : ''}. Hold up the next set.`);
+  }
+}
+$('#camera').addEventListener('close', () => { stream?.getTracks().forEach(t => t.stop()); stream = null; $('#video').srcObject = null; if (camRead.length) finishRead(camRead); });
 $('#snap').onclick = () => {
   const v = $('#video'); if (!v.videoWidth) return;
-  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
-  $('#camera').close(); startJob(c, c.width, c.height, camSheet);
+  const c = shrink(v, v.videoWidth, v.videoHeight, 3000); $('#camera').close(); job = { canvas: c, set: nextSet() }; askCorners(false);
 };
 
 // Corner picker, used for plain paper and when the corner squares can't be found
 let quad;
 function askCorners(marked) {
   job.marked = marked;
-  $('#corner-help').textContent = marked ? 'The corner squares weren\'t clear enough to find. Put each handle on the middle of a corner square, with the page the right way up.'
-    : 'Make the box fit closely around your letters, with the first row at the top. Leave out page edges, shadows and anything else on the table.';
+  $('#corner-set').innerHTML = SETS.map((_, i) => `<option value="${i}">${esc(spaced(i).replaceAll('&', '＆'))}</option>`).join(''); $('#corner-set').value = job.set;
+  $('#corner-help').textContent = marked ? 'No set was found automatically. Pick which set this is, then put each handle on the middle of one of its corner squares, with the letters the right way up.'
+    : 'Pick which set this is, then fit the box closely around those nine letters. Leave out everything else.';
   const { width: w, height: h } = job.canvas, i = marked ? .08 : .04;
   quad = [[w * i, h * i], [w * (1 - i), h * i], [w * (1 - i), h * (1 - i)], [w * i, h * (1 - i)]];
   const p = $('#photo'); p.width = w; p.height = h; p.getContext('2d').drawImage(job.canvas, 0, 0);
@@ -163,14 +206,14 @@ function showQuad() { $('#quad polygon').setAttribute('points', quad.join(' '));
 }
 $('#corner-rotate').onclick = () => {
   const o = job.canvas, c = document.createElement('canvas'); c.width = o.height; c.height = o.width;
-  const x = c.getContext('2d'); x.translate(c.width, 0); x.rotate(Math.PI / 2); x.drawImage(o, 0, 0); job.canvas = c; job.img = null; askCorners(job.marked);
+  const x = c.getContext('2d'); x.translate(c.width, 0); x.rotate(Math.PI / 2); x.drawImage(o, 0, 0); job.canvas = c; job.set = +$('#corner-set').value; askCorners(job.marked);
 };
 $('#corner-go').onclick = () => {
   $('#corners').close(); toast('Reading your letters…');
   setTimeout(() => {
-    job.img ||= Reader.normalize(job.canvas);
-    if (job.marked) accept(Reader.readSheet(job.img, quad, job.sheet, job.sheet ? ratio : null), job.sheet, true);
-    else accept(Reader.readPlain(job.img, quad, job.sheet), job.sheet, false);
+    const id = +$('#corner-set').value, r = job.marked ? Reader.readSet(Reader.normalize(job.canvas, true), quad, id) : Reader.readPlain(Reader.normalize(job.canvas), quad, id);
+    if (!r.found) return toast('No letters found in that picture. Use a darker pen or more light.');
+    store(id, r); finishRead([id]);
   }, 40);
 };
 
@@ -203,7 +246,7 @@ $('#draw-save').onclick = () => {
   (glyphs[editing.ch] ||= [null, null, null])[editing.v] = g; $('#draw').close(); keep(); drawGrid(); drawSheets();
 };
 $('#draw-remove').onclick = () => { glyphs[editing.ch][editing.v] = null; $('#draw').close(); keep(); drawGrid(); drawSheets(); };
-$('#erase').onclick = () => { if (!confirm('Delete all your letters from this browser? You would need to add your pictures again.')) return; glyphs = {}; ratio = null; keep(); save('ratio', null); drawSheets(); go('write'); };
+$('#erase').onclick = () => { if (!confirm('Delete all your letters from this browser? You would need to add your pictures again.')) return; glyphs = {}; keep(); drawSheets(); go('write'); };
 
 // ---- Typing ----
 const SAME = { '’': "'", '‘': "'", '“': '"', '”': '"', '–': '-', '—': '-' };
@@ -212,9 +255,12 @@ function grow(g, f) { return { w: Math.round((g.w - 64) * f + 64), c: g.c.map(c 
 // Characters ready to use. A capital you haven't written borrows an enlarged lowercase letter.
 function fontSet() {
   const m = new Map();
+  // Bring your usual lowercase height to a standard size, whether you write big or small.
+  const tall = 'acemnorsuvwxz'.split('').flatMap(versions).map(g => { const y = g.c.flatMap(c => c.filter((_, i) => i % 2)); return Math.max(...y) - Math.min(...y); }).sort((a, b) => a - b);
+  const f = tall.length ? Math.max(.6, Math.min(1.8, 400 / tall[tall.length >> 1])) : 1;
   for (const ch of ALL) {
-    let v = versions(ch);
-    if (!v.length && /[A-Z]/.test(ch)) v = versions(ch.toLowerCase()).map(g => grow(g, 1.4));
+    let v = versions(ch).map(g => grow(g, f));
+    if (!v.length && /[A-Z]/.test(ch)) v = versions(ch.toLowerCase()).map(g => grow(g, 1.4 * f));
     if (v.length) m.set(ch, v);
   }
   return m;
@@ -282,7 +328,7 @@ for (const k in opts) { const el = $('#o-' + k); el.value = opts[k]; el.oninput 
 $('#print').onclick = () => { drawPages(); printSVGs(pageSVGs, opts.page); };
 // Cmd+P works too: it prints the paper, or the sheets when you're on the first step.
 addEventListener('beforeprint', () => {
-  if (!ready) $('#printout').innerHTML = $('#type').hidden ? [0, 1, 2].map(i => `<svg viewBox="0 0 612 792">${sheetSVG(i)}</svg>`).join('') : pageSVGs.join('');
+  if (!ready) $('#printout').innerHTML = $('#type').hidden ? [0, 1, 2, 3, 4, 5].map(pageSVG).join('') : pageSVGs.join('');
   ready = false;
 });
 $('#download').onclick = () => {
