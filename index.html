@@ -272,6 +272,12 @@ function playList(list,k,mixed){
 audio.addEventListener('ended',ended);
 audio.addEventListener('error',()=>{if(audio.getAttribute('src'))toBackup()});
 ['play','pause','loadedmetadata'].forEach(ev=>audio.addEventListener(ev,render));
+// keep the screen awake while music plays (only works where the browser allows it)
+let lock=null;
+async function keepAwake(){try{if(!P.paused&&!lock&&navigator.wakeLock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null})}}catch(e){lock=null}}
+function letSleep(){if(lock&&P.paused){try{lock.release()}catch(e){}lock=null}}
+setInterval(()=>{P.paused?letSleep():keepAwake()},1000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')keepAwake()});
 setInterval(()=>tickNP(),250);
 try{if('mediaSession' in navigator){const m=navigator.mediaSession;m.setActionHandler('play',play);m.setActionHandler('pause',pause);m.setActionHandler('nexttrack',()=>next());m.setActionHandler('previoustrack',prev)}}catch(e){}
 function flash(t,ms){msg=t;clearTimeout(msgT);msgT=setTimeout(()=>{msg='';render()},ms||2200);render()}
