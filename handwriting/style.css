@@ -125,3 +125,4 @@ dialog { border: 0; border-radius: 16px; padding: 1.5rem; max-width: min(94vw, 9
   #printout svg { display: block; break-after: page; break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; } #printout svg:last-child { break-after: auto; }
 }
 #camera .row { margin-top: 1rem; }
+#gd ol { padding-left: 1.3rem; margin: 1rem 0; } #gd li { margin: 1rem 0; } #gd-pages { margin: .6rem 0; } #gd-pages p { margin: 0; } #gd .did { background: var(--ok); } .gdl { display: flex; align-items: center; gap: .5rem; }

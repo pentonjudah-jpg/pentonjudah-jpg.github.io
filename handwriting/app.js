@@ -6,6 +6,11 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem('hand-' + 
 const save = (k, v) => { try { localStorage.setItem('hand-' + k, JSON.stringify(v)); return true; } catch { return false; } };
 if (load('format', 1) !== 2) { save('glyphs', {}); save('format', 2); } // letters read by the first version came out garbled
 let glyphs = load('glyphs', {}); // { a: [glyph|null, glyph|null, glyph|null] }
+if (!load('tidied', false)) { // letters saved before tidying existed: remove stray dots and close small gaps, once
+  save('glyphs-before', glyphs);
+  for (const ch in glyphs) glyphs[ch] = glyphs[ch].map(g => { try { return g && Reader.clean(ch, g); } catch { return g; } });
+  save('glyphs', glyphs); save('tidied', true);
+}
 let step = load('step', 1), fontChanged = true;
 
 let toastTimer;
@@ -270,7 +275,7 @@ const SPACE = 270;
 $('#download').onclick = () => {
   const file = new Blob([FontFile.build(fontSet(), 'My Handwriting', SPACE)], { type: 'font/ttf' }), a = document.createElement('a');
   a.href = URL.createObjectURL(file); a.download = 'MyHandwriting.ttf'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  toast('Font downloaded. Open the file to install it.');
+  toast('Font downloaded. Open the file and click Install, then pick My Handwriting in Word or Pages.');
 };
 
 

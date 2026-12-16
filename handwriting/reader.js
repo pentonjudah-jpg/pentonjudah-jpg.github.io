@@ -211,23 +211,137 @@ const Reader = (() => {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; t[i] = (f[i - (x > 0)] + 2 * f[i] + f[i + (x < W - 1)]) / 4; }
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; f[i] = (t[y ? i - W : i] + 2 * t[i] + t[y < H - 1 ? i + W : i]) / 4; }
   }
-  // Cut one letter (a set of blobs) out of the page and trace it, in page pixels.
-  function cut(img, lab, parts, t) {
-    const P = 5;
+  // ---- Tidying one letter: drop stray dots, then close small breaks with as little ink as possible ----
+  // Characters that really are made of separate marks: [how many extra, where they sit].
+  const EXTRA = { i: [1, 'above'], j: [1, 'above'], '!': [1, 'below'], '?': [1, 'below'], ':': [1], ';': [1], '=': [1], '"': [1], '%': [2] };
+  // Letters with closed loops: [how many, highest and lowest the loop's middle can be, 0 = top].
+  const LOOPS = { a: [1, .25, 1], b: [1, .35, 1], d: [1, .35, 1], e: [1, 0, .58], g: [1, 0, .6], o: [1, .2, .8], p: [1, 0, .65], q: [1, 0, .65], A: [1, .1, .8], B: [2, 0, 1], D: [1, .2, .8], O: [1, .2, .8], P: [1, 0, .65], Q: [1, .2, .8], R: [1, 0, .65], 0: [1, .2, .8], 6: [1, .35, 1], 8: [2, 0, 1], 9: [1, 0, .65] };
+  const isInk = (lab, W, p) => (x, y) => x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1 && lab[y * W + x] === p.id;
+  function strokeWidth(img, lab, parts) {
+    let area = 0, edge = 0;
+    for (const p of parts) { const on = isInk(lab, img.W, p); for (let y = p.y0; y <= p.y1; y++) for (let x = p.x0; x <= p.x1; x++) if (on(x, y)) { area++; if (!on(x - 1, y) || !on(x + 1, y) || !on(x, y - 1) || !on(x, y + 1)) edge++; } }
+    return Math.max(2, 2 * area / Math.max(1, edge));
+  }
+  function edgeOf(img, lab, p) {
+    if (p.edge) return p.edge; const on = isInk(lab, img.W, p), out = [];
+    for (let y = p.y0; y <= p.y1; y++) for (let x = p.x0; x <= p.x1; x++) if (on(x, y) && (!on(x - 1, y) || !on(x + 1, y) || !on(x, y - 1) || !on(x, y + 1))) out.push(x, y);
+    return p.edge = out;
+  }
+  function gapBetween(img, lab, a, b) { // closest distance between two blobs
+    const p = edgeOf(img, lab, a), q = edgeOf(img, lab, b); let best = 1e9;
+    for (let i = 0; i < p.length; i += 2) for (let k = 0; k < q.length; k += 2) { const d = (p[i] - q[k]) ** 2 + (p[i + 1] - q[k + 1]) ** 2; if (d < best) best = d; }
+    return Math.sqrt(best);
+  }
+  function tidy(img, lab, parts, ch) {
+    const s = [...parts].sort((a, b) => b.n - a.n), keep = [s[0]]; let rest = s.slice(1); s.forEach(p => p.extra = false);
+    if (!rest.length) return keep;
+    const sw = strokeWidth(img, lab, [s[0]]), [count, where] = EXTRA[ch] || [0], size = Math.max(...['w', 'h'].map(k => s[0][k]));
+    // The dot on i, j, ! and ?: the mark furthest past the end of the stem, in line with it. Never joined on.
+    const m = s[0], tall = Math.max(m.h, sw * 3), past = p => where === 'above' ? m.y0 - (p.y0 + p.y1) / 2 : (p.y0 + p.y1) / 2 - m.y1;
+    const dot = where && rest.filter(p => past(p) > 0 && past(p) < tall * .8 && p.n > sw * sw * .35 && p.x1 > m.x0 - tall * .25 && p.x0 < m.x1 + tall * .4).sort((a, b) => past(b) - past(a))[0];
+    if (dot) rest = rest.filter(p => p !== dot);
+    // Pieces of a broken letter: a real length of stroke nearby, or a scrap that almost touches.
+    for (let again = true; again;) {
+      again = false;
+      for (const p of rest) {
+        if (p.n < sw * sw * .5) continue; // a speck
+        const gap = Math.min(...keep.map(k => gapBetween(img, lab, k, p))), long = Math.max(p.w, p.h) > sw * 1.8 && p.n > sw * sw * 1.6;
+        if (gap <= sw * .7 || (!count && long && gap <= Math.max(sw * 2, size * .22))) { keep.push(p); rest = rest.filter(q => q !== p); again = true; break; }
+      }
+    }
+    if (dot) { dot.extra = true; keep.push(dot); }
+    // The second bar of an equals sign, the other dot of a colon, and so on.
+    if (!where) for (const p of rest.filter(p => p.n > sw * sw * .2 && p.n > m.n * .15).slice(0, count)) { p.extra = true; keep.push(p); }
+    return keep;
+  }
+  // Distance in pixels from every point to the nearest marked one.
+  function distances(on, W, H) {
+    const d = new Float32Array(W * H); for (let i = 0; i < d.length; i++) d[i] = on(i) ? 0 : 1e6;
+    const see = (i, j, c) => { if (d[j] + c < d[i]) d[i] = d[j] + c; };
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (x) see(i, i - 1, 1); if (y) { see(i, i - W, 1); if (x) see(i, i - W - 1, 1.4); if (x < W - 1) see(i, i - W + 1, 1.4); } }
+    for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const i = y * W + x; if (x < W - 1) see(i, i + 1, 1); if (y < H - 1) { see(i, i + W, 1); if (x < W - 1) see(i, i + W + 1, 1.4); if (x) see(i, i + W - 1, 1.4); } }
+    return d;
+  }
+  // Separate patches of points: returns lists of indexes.
+  function patches(on, W, H, diagonal) {
+    const seen = new Uint8Array(W * H), out = [];
+    for (let s = 0; s < seen.length; s++) {
+      if (seen[s] || !on(s)) continue;
+      const q = [s]; seen[s] = 1;
+      for (let k = 0; k < q.length; k++) { const i = q[k], x = i % W, y = (i - x) / W; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { if ((!a && !b) || (!diagonal && a && b) || x + a < 0 || y + b < 0 || x + a >= W || y + b >= H) continue; const j = i + b * W + a; if (!seen[j] && on(j)) { seen[j] = 1; q.push(j); } } }
+      out.push(q);
+    }
+    return out;
+  }
+  function loops(m, W, H, least) { return patches(i => !m[i], W, H, false).filter(q => q.length >= least && !q.includes(0)); }
+  // Join broken pieces along the easiest path, which follows any faint pen trace left in the gap.
+  function joinPieces(m, raw, W, H, t, sw, pieces) {
+    const drawn = [], owner = new Int16Array(W * H).fill(-1); pieces.forEach((p, k) => p.forEach(i => owner[i] = k));
+    const joined = new Set([0]), LIMIT = Math.round(sw * 2.2 * 10);
+    while (joined.size < pieces.length) {
+      const cost = new Int32Array(W * H).fill(1e9), from = new Int32Array(W * H).fill(-1), steps = Array.from({ length: LIMIT + 1 }, () => []); let end = -1;
+      for (let i = 0; i < owner.length; i++) if (joined.has(owner[i])) { cost[i] = 0; steps[0].push(i); }
+      for (let c = 0; c <= LIMIT && end < 0; c++) for (let k = 0; k < steps[c].length; k++) {
+        const i = steps[c][k]; if (cost[i] !== c) continue;
+        if (owner[i] >= 0 && !joined.has(owner[i])) { end = i; break; }
+        const x = i % W, y = (i - x) / W;
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { if ((!a && !b) || x + a < 0 || y + b < 0 || x + a >= W || y + b >= H) continue; const j = i + b * W + a, blank = Math.max(0, Math.min(1, (raw[j] - t) / (.97 - t))), n = c + Math.max(1, Math.round((1 + 9 * blank) * (a && b ? 1.4 : 1))); if (n <= LIMIT && n < cost[j]) { cost[j] = n; from[j] = i; steps[n].push(j); } }
+      }
+      if (end < 0) break;
+      joined.add(owner[end]);
+      for (let i = end; i >= 0; i = from[i]) drawn.push(i);
+    }
+    return drawn;
+  }
+  // Cut one letter (a set of blobs) out of the page, tidy it and trace it, in page pixels.
+  function cut(img, lab, parts, t, ch) {
+    const sw = strokeWidth(img, lab, parts), P = 5 + Math.ceil(sw);
     const x0 = Math.min(...parts.map(p => p.x0)) - P, y0 = Math.min(...parts.map(p => p.y0)) - P;
     const W = Math.max(...parts.map(p => p.x1)) + P - x0 + 1, H = Math.max(...parts.map(p => p.y1)) + P - y0 + 1;
-    const ids = new Set(parts.map(p => p.id)), keep = new Uint8Array(W * H), f = new Float32Array(W * H).fill(1);
-    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
-      const u = x + x0, v = y + y0;
-      if (u < 0 || v < 0 || u >= img.W || v >= img.H || !ids.has(lab[v * img.W + u])) continue;
-      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) keep[(y + b) * W + x + a] = 1;
+    const keep = new Uint8Array(W * H), m = new Uint8Array(W * H), f = new Float32Array(W * H).fill(1), raw = new Float32Array(W * H).fill(1), pieces = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const u = x + x0, v = y + y0; if (u >= 0 && v >= 0 && u < img.W && v < img.H) raw[y * W + x] = img.d[v * img.W + u]; }
+    for (const p of parts) {
+      const on = isInk(lab, img.W, p), mine = [];
+      for (let y = p.y0; y <= p.y1; y++) for (let x = p.x0; x <= p.x1; x++) if (on(x, y)) { const i = (y - y0) * W + x - x0; mine.push(i); m[i] = 1; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) keep[i + b * W + a] = 1; }
+      if (!p.extra) pieces.push(mine);
     }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const u = x + x0, v = y + y0;
-      if (keep[y * W + x] && u >= 0 && v >= 0 && u < img.W && v < img.H) f[y * W + x] = img.d[v * img.W + u];
+    for (let i = 0; i < f.length; i++) if (keep[i]) f[i] = raw[i];
+    let fixed = false;
+    if (ch && pieces.length > 1) {
+      const line = joinPieces(m, raw, W, H, t, sw, pieces);
+      if (line.length) { // a bridge a touch thinner than the pen
+        const on = new Set(line), d = distances(i => on.has(i), W, H), R = Math.max(1, sw * .42); fixed = true;
+        for (let i = 0; i < f.length; i++) if (d[i] < R + 4) { f[i] = Math.min(f[i], Math.max(0, t + (d[i] - R) * .13)); if (d[i] <= R) m[i] = 1; }
+      }
     }
-    blur(f, W, H); 
-    return trace(f, W, H, t, 2.8).map(c => c.map(([x, y]) => [x + x0, y + y0]));
+    const [want, hi, lo] = LOOPS[ch] || [0];
+    if (want) { // a loop that just misses closing: add only the patch that closes it
+      const top = P, tall = H - 2 * P, least = sw * sw * .5; let have = loops(m, W, H, least).length;
+      for (let R = 1; R <= sw * .9 && have < want; R++) {
+        const far = distances(i => m[i], W, H), back = distances(i => far[i] > R, W, H);
+        for (const add of patches(i => !m[i] && back[i] > R, W, H, true)) {
+          const test = m.slice(); add.forEach(i => test[i] = 1);
+          const now = loops(test, W, H, least); if (now.length <= have) continue;
+          if (!now.some(q => { const c = (q.reduce((s, i) => s + Math.floor(i / W), 0) / q.length - top) / tall; return c >= hi && c <= lo; })) continue;
+          add.forEach(i => { m[i] = 1; f[i] = Math.min(f[i], t - .25); }); have = now.length; fixed = true; if (have >= want) break;
+        }
+      }
+    }
+    blur(f, W, H);
+    const signed = c => c.reduce((s, a, i) => { const b = c[(i + 1) % c.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
+    const lines = trace(f, W, H, t, 2.8), out = lines.filter(c => { const a = signed(c); return a > 0 || -a > sw * sw * .3; }); // fill pinholes in the ink
+    const res = out.map(c => c.map(([x, y]) => [x + x0, y + y0])); res.fixed = fixed || out.length < lines.length; return res;
+  }
+  // Tidy a letter that was saved earlier, when the picture is no longer around.
+  function clean(ch, glyph) {
+    const Q = 4, xs = glyph.c.flatMap(c => c.filter((_, i) => !(i % 2))), ys = glyph.c.flatMap(c => c.filter((_, i) => i % 2)), top = Math.max(...ys) / Q + 12, left = Math.min(...xs) / Q - 12;
+    const c = document.createElement('canvas'); c.width = Math.ceil(Math.max(...xs) / Q - left + 12); c.height = Math.ceil(top - Math.min(...ys) / Q + 12);
+    const g = c.getContext('2d', { willReadFrequently: true }); g.setTransform(1 / Q, 0, 0, -1 / Q, -left, top); g.fill(new Path2D(path(glyph)));
+    const px = g.getImageData(0, 0, c.width, c.height).data, img = { W: c.width, H: c.height, d: new Float32Array(c.width * c.height) };
+    for (let i = 0; i < img.d.length; i++) img.d[i] = 1 - px[i * 4 + 3] / 255;
+    const { lab, list } = blobs(img, .5); if (!list.length) return glyph;
+    const parts = tidy(img, lab, list, ch), lines = cut(img, lab, parts, .5, ch);
+    return lines.fixed || parts.length < list.length ? toGlyph(lines, top, Q) || glyph : glyph; // leave good letters exactly as they were
   }
   // Turn traced pixels into a font glyph: 1000 units per em, y up, baseline at 0.
   const SIDE = 32;
@@ -251,7 +365,7 @@ const Reader = (() => {
   function finish(img, lab, t, letters, k) {
     const glyphs = {};
     for (const l of letters) {
-      const g = toGlyph(cut(img, lab, l.parts, t), l.base, k);
+      const g = toGlyph(cut(img, lab, l.parts, t, l.ch), l.base, k);
       if (g) (glyphs[l.ch] ||= [null, null, null])[l.v] = g;
     }
     return glyphs;
@@ -290,8 +404,7 @@ const Reader = (() => {
         // leftover slivers of the box edge
         && !((p.x0 <= c.x0 + 1 || p.x1 >= c.x1 - 2) && p.w < 3 * S) && !((p.y0 <= c.y0 + 1 || p.y1 >= c.y1 - 2) && p.h < 3 * S && p.w > 4 * S));
       if (!mine.length) continue;
-      const big = Math.max(...mine.map(p => p.n)), parts = mine.filter(p => p.n > big * .03);
-      letters.push({ ch: chars[c.r], v: c.v, parts, base: (c.top + BASE) * S });
+      letters.push({ ch: chars[c.r], v: c.v, parts: tidy(clean, lab, mine, chars[c.r]), base: (c.top + BASE) * S });
     }
     if (!letters.length) return none;
     // Written too high or too low? Line each letter's three versions up with where that letter belongs.
@@ -324,7 +437,7 @@ const Reader = (() => {
     const ok = list.filter(p => p.n > 25 && p.w < W * .5 && p.h < H * .6 && !(p.x0 < 3 || p.y0 < 3 || p.x1 > W - 4 || p.y1 > H - 4));
     if (ok.length < chars.length) return none;
     const big = Math.max(...ok.map(p => p.n)), parts = ok.filter(p => p.n > big * .015), letters = [];
-    split1d(parts, chars.length, 'y0', 'y1').forEach((row, r) => { if (row.length) split1d(row, 3, 'x0', 'x1').forEach((ps, v) => { if (ps.length) letters.push({ ch: chars[r], v, parts: ps, r }); }); });
+    split1d(parts, chars.length, 'y0', 'y1').forEach((row, r) => { if (row.length) split1d(row, 3, 'x0', 'x1').forEach((ps, v) => { if (ps.length) letters.push({ ch: chars[r], v, parts: tidy(page, lab, ps, chars[r]), r }); }); });
     const tall = letters.filter(l => SITS[l.ch][1] - SITS[l.ch][0] >= 320), use = tall.length ? tall : letters;
     const k = median(use.map(l => (SITS[l.ch][1] - SITS[l.ch][0]) / (bottom(l) - topOf(l))));
     for (let r = 0; r < chars.length; r++) { const row = letters.filter(l => l.r === r); if (row.length) { const b = median(row.map(bottom)) + SITS[chars[r]][0] / k; row.forEach(l => l.base = b); } }
@@ -353,5 +466,5 @@ const Reader = (() => {
     return s;
   }
 
-  return { PAGE, SET, SETS, MARKS, MARK, BITS, SHEETS, CELL, SAMPLE, BASE, XH, CAP, SITS, code, cellBox, normalize, findSets, readSet, readPlain, readDrawing, path };
+  return { PAGE, SET, SETS, MARKS, MARK, BITS, SHEETS, CELL, SAMPLE, BASE, XH, CAP, SITS, code, cellBox, normalize, findSets, readSet, readPlain, readDrawing, clean, path };
 })();

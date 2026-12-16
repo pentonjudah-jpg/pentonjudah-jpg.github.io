@@ -252,6 +252,34 @@ addEventListener('beforeprint', () => {
 });
 function openEditor() { $('#papers').hidden = false; show(cur, innerWidth > 800); }
 
+// ---- Google Docs: it can't load personal fonts, so the writing goes over as a picture ----
+function pagePicture(p, withPaper) {
+  const ls = lay.lines.filter(l => l.page === p && l.items.some(t => t.g)), left = opts.paper === 'plain' ? 72 : 96, wide = lay.W - (opts.paper === 'plain' ? 72 : 40) - left;
+  const box = withPaper || !ls.length ? [0, 0, lay.W, lay.H] : [left - 4, ls[0].y - lay.size * 1.05, wide + 8, ls[ls.length - 1].y - ls[0].y + lay.size * 1.65];
+  const doc = new DOMParser().parseFromString(svgs[p], 'text/html').querySelector('svg'), used = new Set([...doc.querySelectorAll('use')].map(u => u.getAttribute('href').slice(1)));
+  const paths = [...used].map(id => document.getElementById(id).outerHTML).join(''), Z = 3;
+  const inner = withPaper ? `<rect width="${lay.W}" height="${lay.H}" fill="#fff"/>${doc.innerHTML}` : doc.querySelector('g').outerHTML;
+  const src = `<svg xmlns="http://www.w3.org/2000/svg" width="${box[2] * Z}" height="${box[3] * Z}" viewBox="${box.join(' ')}"><defs>${paths}</defs>${inner}</svg>`;
+  return new Promise((ok, no) => {
+    const im = new Image(), url = URL.createObjectURL(new Blob([src], { type: 'image/svg+xml' }));
+    im.onload = () => { const c = document.createElement('canvas'); c.width = Math.round(box[2] * Z); c.height = Math.round(box[3] * Z); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(b => b ? ok(b) : no(), 'image/png'); };
+    im.onerror = no; im.src = url;
+  });
+}
+$('#gdocs').onclick = () => {
+  draw(); const has = !!plain(ta.value).trim();
+  $('#gd-pages').innerHTML = has ? svgs.map((_, i) => `<button class="btn blue" data-page="${i}">${svgs.length > 1 ? `Copy page ${i + 1}` : 'Copy my writing'}</button>`).join('') : '<p>This paper is empty. Close this and write something first.</p>';
+  $('#gd').showModal();
+};
+$('#gd-pages').onclick = async e => {
+  const b = e.target.closest('[data-page]'); if (!b) return; const p = +b.dataset.page, pic = pagePicture(p, $('#gd-lines').checked);
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': pic })]); $$('#gd-pages .btn').forEach(x => x.classList.remove('did')); b.classList.add('did'); b.textContent = svgs.length > 1 ? `Page ${p + 1} copied` : 'Copied'; }
+  catch { // no clipboard access: hand over a file instead
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await pic); a.download = `${cur.title || 'My paper'} page ${p + 1}.png`; a.click(); b.textContent = 'Saved as a picture. Drag it into your doc';
+  }
+};
+$('#toDocs').onclick = () => { location.hash = '#papers'; toast('Write your paper here, then click Google Docs at the top.'); };
+
 // One line of writing in the new font, for the finished step.
 function inkLine(...texts) {
   const turn = {}; let wide = 0, o = '';
