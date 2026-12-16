@@ -247,7 +247,7 @@ document.addEventListener('mousedown', e => { if (!e.target.closest('#more')) $(
 $('#print').onclick = () => { draw(); printSVGs(svgs, opts.page); };
 // Cmd+P works too: it prints the open paper, or the sheets while you're making your font.
 addEventListener('beforeprint', () => {
-  if (!ready) $('#printout').innerHTML = $('#papers').hidden ? picked().flatMap(g => [pageSVG(g * 2), pageSVG(g * 2 + 1)]).join('') : svgs.join('');
+  if (!ready) $('#printout').innerHTML = $('#papers').hidden ? sheetPages(picked()).join('') : svgs.join('');
   ready = false;
 });
 function openEditor() { $('#papers').hidden = false; show(cur, innerWidth > 800); }

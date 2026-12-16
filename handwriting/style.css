@@ -68,7 +68,8 @@ input[type=checkbox] { width: 22px; height: 22px; } input[type=checkbox], input[
 .tile.done { background: #fff; box-shadow: inset 0 0 0 2px #3b9a69; }
 .peek { display: flex; height: 40px; align-items: center; } .peek svg { height: 40px; flex: 1; min-width: 0; fill: #1d2b6b; } .peek i { flex: 1; text-align: center; font-style: normal; font-size: 1.15rem; color: #7c86a5; }
 #sheets + .fine { margin-top: 2rem; }
-#grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 1.1rem 1.75rem; } #grid h2, #grid .fine { grid-column: 1 / -1; margin: 1rem 0 0; } #grid .fine { margin: 0; }
+#grid h2 { margin: 2.25rem 0 .4rem; } #grid .fine { margin: 0; }
+.setrow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 104px; gap: .5rem 1.75rem; align-items: center; padding: .8rem 0; border-bottom: 1px solid var(--line); } .setrow > .btn { grid-column: 4; padding: .5rem; }
 .trio { display: grid; grid-template-columns: 1.6rem repeat(3, 1fr); align-items: center; } .trio b { color: var(--soft); font-weight: 500; }
 .trio button { background: linear-gradient(#b5d0ea, #b5d0ea) 0 66.7% / 100% 1px no-repeat; border: 0; height: 64px; padding: 0; border-radius: 6px; } .trio button:hover { background-color: var(--wash); }
 .trio svg { width: 100%; height: 64px; display: block; fill: #1d2b6b; overflow: visible; } .trio .none::after { content: '+'; color: #7c86a5; font-size: 1.2rem; }
@@ -105,8 +106,9 @@ dialog { border: 0; border-radius: 16px; padding: 1.5rem; max-width: min(94vw, 9
 #stage { position: relative; width: fit-content; margin: 0 auto 1rem; touch-action: none; } #photo { display: block; max-width: 100%; max-height: 56vh; }
 #quad { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; } #quad polygon { fill: #2b46d41f; stroke: var(--blue); stroke-width: 2; } #quad circle { fill: #ffffffb0; stroke: var(--blue); stroke-width: 3; cursor: grab; }
 #cam-view { position: relative; border-radius: 10px; overflow: hidden; } #video { width: 100%; max-height: 56vh; background: var(--ink); display: block; } #cam-view > * { transform: scaleX(-1); }
-#cam-box { position: absolute; inset: 0; width: 100%; height: 100%; } #cam-box polygon { fill: #ffd24a33; stroke: var(--gold); stroke-width: 4; } #cam-box .got { fill: #14633c33; stroke: #3fbf80; }
-#cam-say { font-size: 1.2rem; min-height: 1.6em; } #cam-got { display: flex; gap: 1rem; overflow-x: auto; min-height: 46px; margin: .7rem 0; } #cam-got .peek { flex: 0 0 108px; border-bottom: 2px solid #3b9a69; }
+#cam-box { position: absolute; inset: 0; width: 100%; height: 100%; } #cam-box polygon { fill: #ffd24a33; stroke: var(--gold); stroke-width: 4; } #cam-box rect { fill: none; stroke: #fff; stroke-width: 3; stroke-dasharray: 12 9; } #cam-box .far { fill: #ff5a5a33; stroke: #ff5a5a; } #cam-box .got { fill: #14633c33; stroke: #3fbf80; }
+#cam-say { font-size: 1.2rem; min-height: 1.6em; } #cam-got { display: flex; gap: 1rem; overflow-x: auto; min-height: 46px; margin: .7rem 0; } #cam-got > div { flex: 0 0 108px; text-align: center; } #cam-got .peek { border-bottom: 2px solid #3b9a69; } #cam-got:empty { display: none; }
+#cam-review { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; background: var(--line); border: 2px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 1rem; max-width: 460px; } #cam-review span { background: #fff; height: 104px; } #cam-review svg { width: 100%; height: 104px; fill: #1d2b6b; }
 .pick { display: block; margin-bottom: .8rem; }
 #toast { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); background: var(--ink); color: #fff; padding: .75rem 1.25rem; border-radius: 10px; width: max-content; max-width: min(92vw, 560px); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 5; } #toast.on { opacity: 1; }
 #defs { position: absolute; width: 0; height: 0; } #printout { display: none; }
@@ -114,6 +116,7 @@ dialog { border: 0; border-radius: 16px; padding: 1.5rem; max-width: min(94vw, 9
 @media (max-width: 860px) {
   .trip, .split { grid-template-columns: minmax(0, 1fr); } .trip svg { height: 190px; } .sheetpic { max-width: 260px; }
   #papers { grid-template-columns: minmax(0, 1fr); align-content: start; } #papers aside { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); } #list { flex-basis: 100%; flex-direction: row; overflow-x: auto; margin: 0; } .paper { flex: 0 0 170px; }
+  .setrow { grid-template-columns: minmax(0, 1fr); } .setrow > .btn { grid-column: 1; justify-self: start; min-width: 104px; }
   .tools { position: static; } .pop { right: auto; left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .word path, .live .caret { animation: none; } }
@@ -121,3 +124,4 @@ dialog { border: 0; border-radius: 16px; padding: 1.5rem; max-width: min(94vw, 9
   body { background: #fff; } body > :not(#printout):not(#defs) { display: none !important; } #printout { display: block; }
   #printout svg { display: block; break-after: page; break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; } #printout svg:last-child { break-after: auto; }
 }
+#camera .row { margin-top: 1rem; }

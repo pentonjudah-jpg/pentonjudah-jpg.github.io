@@ -34,15 +34,15 @@ function setSVG(id) {
   });
   return o + `<text x="131" y="234" font-size="8.5" text-anchor="middle" ${FONT}>Copy the gray example into the three boxes.</text>`;
 }
-// Where a letter goes in its box. Used on the page and on the printout.
+// Where a letter goes in its box. Shown on the site only, never printed.
 const demo = (x, dy, ok, label) => `<g transform="translate(${x} 22) scale(1.3)">${box(0, 0, CELL.w)}<clipPath id="c${x}"><rect y="-14" width="64" height="85"/></clipPath><g clip-path="url(#c${x})">${hand('g', 32, BASE + dy, ok ? '#1d2b6b' : '#777')}</g></g><text x="${x + 41.6}" y="122" font-size="12" font-weight="700" text-anchor="middle" fill="${ok ? '#14633c' : '#a3202c'}" ${FONT}>${ok ? '✓' : '✗'} ${label}</text>`;
 const exampleArt = () => demo(0, 0, true, 'Just right') + demo(97, -17, false, 'Too high') + demo(194, 11, false, 'Too low');
 const setsOf = g => SETS.map((s, i) => i).filter(i => SETS[i].group === g);
-function pageSVG(p) { // two pages per group
-  const ids = setsOf(p >> 1), first = !(p & 1), mine = first ? ids.slice(0, 4) : ids.slice(4);
-  const tips = ['Copy the gray example into the three boxes.', 'Sit each letter on the red line.', 'Tails, like on g and y, hang below the line.', 'Use a black or dark blue pen, not red.', 'Don\'t touch the black edges.'];
-  return `<svg viewBox="0 0 612 792"><rect width="612" height="792" fill="#fff"/>` + (first ? `<text x="36" y="70" font-size="22" font-weight="700" ${FONT}>${SHEETS[p >> 1].name}</text><g transform="translate(36 88)">${exampleArt()}${tips.map((t, i) => `<text x="306" y="${36 + i * 19}" font-size="11.5" ${FONT}>${i + 1}. ${t}</text>`).join('')}</g>` : '')
-    + mine.map((id, i) => { const k = i + (first ? 2 : 0); return `<g transform="translate(${36 + k % 2 * 278} ${24 + (k >> 1) * 249})">${setSVG(id)}</g>`; }).join('') + '</svg>';
+// Six sets to a page, for whichever groups were picked.
+function sheetPages(groups) {
+  const ids = groups.flatMap(setsOf), out = [];
+  for (let i = 0; i < ids.length; i += 6) out.push(`<svg viewBox="0 0 612 792"><rect width="612" height="792" fill="#fff"/>${ids.slice(i, i + 6).map((id, k) => `<g transform="translate(${36 + k % 2 * 278} ${24 + (k >> 1) * 249})">${setSVG(id)}</g>`).join('')}</svg>`);
+  return out;
 }
 
 let method = load('method', 'sheet');
@@ -58,7 +58,7 @@ function drawSheets() {
 }
 $$('[data-method]').forEach(b => b.onclick = () => { method = b.dataset.method; save('method', method); drawSheets(); });
 const picked = () => $$('[name=pack]:checked').map(c => +c.value);
-$$('[name=pack]').forEach(c => c.onchange = () => { const n = picked().length * 2; $('#printAll').disabled = !n; $('#printAll').textContent = n ? `Print ${n} pages` : 'Pick something to print'; });
+$$('[name=pack]').forEach(c => c.onchange = () => { const n = sheetPages(picked()).length; $('#printAll').disabled = !n; $('#printAll').textContent = n ? `Print ${n} pages` : 'Pick something to print'; });
 
 // ---- Printing ----
 let pageStyle, ready = false;
@@ -70,7 +70,7 @@ function printSVGs(list, size) {
   $('#printout').innerHTML = list.join(''); ready = true;
   setTimeout(() => window.print(), 60);
 }
-const printSheets = groups => { const go = () => printSVGs(groups.flatMap(g => [pageSVG(g * 2), pageSVG(g * 2 + 1)]), 'letter'); document.fonts.load('44px PatrickHand').then(go, go); };
+const printSheets = groups => { const go = () => printSVGs(sheetPages(groups), 'letter'); document.fonts.load('44px PatrickHand').then(go, go); };
 $('#printAll').onclick = () => printSheets(picked());
 
 // ---- Getting pictures ----
@@ -78,75 +78,96 @@ let job = null; // { set, canvas, img, marked }
 const spaced = id => SETS[id].chars.split('').join(' ');
 const shrink = (src, w, h, max) => { const z = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * z); c.height = Math.round(h * z); c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, c.width, c.height); return c; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
-async function openPhotos(files) {
-  const read = [], best = {}; let lost = null, missed = 0;
+// `only` limits the reading to one set, for retakes.
+async function openPhotos(files, only = null) {
+  const read = [], best = {}, small = new Set(); let lost = null, missed = 0;
   toast('Reading your letters…'); await wait(40);
   for (const file of files) {
     let src;
     try { src = await createImageBitmap(file); } catch { toast('This browser can\'t open that picture. Save it as a JPEG or PNG and try again.'); return; }
     const canvas = shrink(src, src.width, src.height, 3000);
-    if (method === 'plain') { job = { canvas, set: nextSet() }; toastOff(); return askCorners(false); }
-    const img = Reader.normalize(canvas, true), seen = Reader.findSets(Reader.normalize(canvas));
+    if (method === 'plain') { job = { canvas, set: only ?? nextSet() }; toastOff(); return askCorners(false); }
+    const img = Reader.normalize(canvas, true), seen = Reader.findSets(Reader.normalize(canvas)).filter(s => only === null || s.set === only);
     const good = seen.map(s => ({ id: s.set, r: Reader.readSet(img, s.quad, s.set) })).filter(x => x.r.found);
     good.forEach((x, i) => { // the same set can be in several pictures: keep the clearest
-      const score = x.r.found * 10 + seen.find(s => s.set === x.id).scale; if (score <= (best[x.id] || 0)) return;
-      best[x.id] = score; store(x.id, x.r); if (!read.includes(x.id)) read.push(x.id);
+      const { scale } = seen.find(s => s.set === x.id), score = x.r.found * 10 + scale; if (score <= (best[x.id] || 0)) return;
+      scale < 2 ? small.add(x.id) : small.delete(x.id); best[x.id] = score; store(x.id, x.r); if (!read.includes(x.id)) read.push(x.id);
     });
     if (!good.length) { missed++; if (!seen.length) lost = canvas; }
     await wait(0);
   }
-  if (!read.length && lost && files.length === 1) { job = { canvas: lost, set: nextSet() }; toastOff(); return askCorners(true); }
+  if (!read.length && lost && files.length === 1) { job = { canvas: lost, set: only ?? nextSet() }; toastOff(); return askCorners(true); }
   if (!read.length) return toast('The boxes in that picture look empty. Use a darker pen or more light.');
-  finishRead(read, missed);
+  finishRead(read, missed, [...small]);
 }
 const toastOff = () => $('#toast').classList.remove('on');
 function store(id, r) { for (const c of SETS[id].chars) delete glyphs[c]; Object.assign(glyphs, r.glyphs); keep(); }
-function finishRead(ids, missed = 0) {
-  drawSheets();
+function finishRead(ids, missed = 0, small = []) {
+  drawSheets(); if (step === 4) drawGrid();
   const short = ids.filter(id => gotSet(id) < SETS[id].chars.length * 3);
-  toast(`Read ${ids.length > 4 ? `${ids.length} sets` : ids.map(spaced).join(', ')}.` + (short.length ? ` Some boxes in ${short.map(spaced).join(', ')} were empty or unclear.` : '') + (missed ? ` ${missed} picture${missed > 1 ? 's' : ''} couldn't be read.` : ''));
+  toast(`Read ${ids.length > 4 ? `${ids.length} sets` : ids.map(spaced).join(', ')}.` + (short.length ? ` Some boxes in ${short.map(spaced).join(', ')} were empty or unclear.` : '') + (missed ? ` ${missed} picture${missed > 1 ? 's' : ''} couldn't be read.` : '') + (small.length ? ` ${small.map(spaced).join(', ')} looked far away. Retake closer if the letters look rough.` : ''));
 }
 function keep() { fontChanged = true; if (!save('glyphs', glyphs)) toast('This browser won\'t save your letters. Download the font before you close this page.'); }
 $('#photos').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) openPhotos(f); };
 
-// ---- Camera: watches for a set, takes several looks, keeps the sharpest ----
-let stream, camRead = [];
+// ---- Camera: watches for a set, waits until it's close enough, takes several looks, keeps the sharpest ----
+let stream, camRead = [], camOnly = null, pending = null;
 const say = t => $('#cam-say').textContent = t;
-$('#useCam').onclick = async () => {
+const nine = (id, set) => SETS[id].chars.split('').map(ch => [0, 1, 2].map(v => { const g = set[ch]?.[v]; return `<span>${g ? `<svg viewBox="${g.w / 2 - 600} -880 1200 1320"><path transform="scale(1 -1)" d="${Reader.path(g)}"/></svg>` : ''}</span>`; }).join('')).join('');
+function review(p) {
+  pending = p; const on = !!p;
+  $('#cam-review').hidden = $('#cam-keep').hidden = $('#cam-again').hidden = !on; $('#cam-view').hidden = on; $('#cam-done').hidden = on || method === 'plain'; $('#cam-file').hidden = on;
+  if (on) { $('#cam-review').innerHTML = nine(p.id, p.r.glyphs); say(p.r.found < p.r.total ? `${p.r.total - p.r.found} of these boxes couldn't be read. Keep it anyway?` : 'Does this look right?'); $('#cam-keep').focus(); }
+}
+async function openCamera(only = null) {
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 3840 }, height: { ideal: 2160 }, facingMode: 'environment' } }); }
-  catch { toast('The camera isn\'t available. Allow camera access in your browser, or choose pictures instead.'); return; }
+  catch { toast('The camera isn\'t available. Allow camera access in your browser, or go to the Scan step and choose pictures instead.'); return; }
   const plain = method === 'plain', v = $('#video');
-  camRead = []; $('#cam-got').innerHTML = ''; $('#cam-box').innerHTML = ''; $('#snap').hidden = !plain; $('#cam-done').hidden = plain;
-  say(plain ? 'Write one set of three letters, hold it up, and take the picture.' : 'Hold one set of three letters up to the camera. It takes the picture by itself.');
+  camRead = []; camOnly = only; $('#cam-got').innerHTML = ''; $('#cam-box').innerHTML = ''; review(null); $('#snap').hidden = !plain;
+  $('#cam-title').textContent = only === null ? 'Show one set at a time' : `Retake ${spaced(only)}`; $('#cam-done').textContent = only === null ? 'Done' : 'Cancel';
+  say(plain ? 'Hold up one set of three letters, close enough to fill the picture, then take it.' : `Hold ${only === null ? 'one set' : spaced(only)} close, so it fills the dashed frame. The picture takes itself.`);
   v.srcObject = stream; $('#camera').showModal(); await v.play().catch(() => {});
   if (!plain) watch(stream);
-};
+}
+$('#useCam').onclick = () => openCamera();
 async function watch(mine) {
   const v = $('#video'); let looks = [], target = -1;
   while (stream === mine && $('#camera').open) {
     await wait(120);
-    if (!v.videoWidth) continue;
-    const c = shrink(v, v.videoWidth, v.videoHeight, 2200), seen = Reader.findSets(Reader.normalize(c)), next = seen.find(s => !camRead.includes(s.set)), show = next || seen[0];
-    $('#cam-box').setAttribute('viewBox', `0 0 ${c.width} ${c.height}`);
-    $('#cam-box').innerHTML = show ? `<polygon points="${show.quad.join(' ')}" class="${next ? '' : 'got'}" vector-effect="non-scaling-stroke"/>` : '';
-    if (next && next.fit < .35 && next.scale > 1.5) { say('Hold it flat and still.'); continue; }
-    if (!next) { target = -1; looks = []; if (show) say(`Got ${spaced(show.set)}. Hold up the next set.`); continue; }
-    if (next.scale < 1.5) { say('Move a little closer.'); continue; }
+    if (!v.videoWidth || pending) continue;
+    const VW = v.videoWidth, VH = v.videoHeight, full = document.createElement('canvas'); full.width = VW; full.height = VH; full.getContext('2d').drawImage(v, 0, 0);
+    const c = shrink(full, VW, VH, 2000), z = VW / c.width, seen = Reader.findSets(Reader.normalize(c)), next = seen.find(s => camOnly === null ? !camRead.includes(s.set) : s.set === camOnly), show = next || seen[0];
+    const need = Math.min(2.4, VW * .34 / Reader.SET.w), far = next && next.scale * z < need, W = c.width, H = c.height, fh = Math.min(H * .8, W * .45), fw = fh * 262 / 243;
+    $('#cam-box').setAttribute('viewBox', `0 0 ${W} ${H}`);
+    $('#cam-box').innerHTML = `<rect x="${(W - fw) / 2}" y="${(H - fh) / 2}" width="${fw}" height="${fh}" rx="14" vector-effect="non-scaling-stroke"/>` + (show ? `<polygon points="${show.quad.join(' ')}" class="${next ? (far ? 'far' : '') : 'got'}" vector-effect="non-scaling-stroke"/>` : '');
+    if (!next) { target = -1; looks = []; if (show) say(camOnly === null ? `Got ${spaced(show.set)}. Hold up the next set.` : `That's ${spaced(show.set)}. Hold up ${spaced(camOnly)}.`); continue; }
+    if (far) { say('Too far away. Move it closer until it fills the dashed frame.'); looks = []; continue; }
+    if (next.fit < .35) { say('Hold it flat and still.'); continue; }
     if (next.set !== target) { target = next.set; looks = []; }
     say(`Reading ${spaced(target)}. Hold still…`);
-    looks.push(Reader.readSet(Reader.normalize(c, true), next.quad, next.set));
-    if (looks.length < 4) continue;
-    const best = looks.reduce((a, b) => b.found - b.dark * 3 > a.found - a.dark * 3 ? b : a); looks = [];
+    // Read from just this part of the picture, at the camera's full detail.
+    const q = next.quad.map(p => p.map(n => n * z)), xs = q.map(p => p[0]), ys = q.map(p => p[1]), m = 30 * next.scale * z;
+    const x0 = Math.max(0, Math.floor(Math.min(...xs) - m)), y0 = Math.max(0, Math.floor(Math.min(...ys) - m)), cw = Math.min(VW, Math.ceil(Math.max(...xs) + m)) - x0, ch = Math.min(VH, Math.ceil(Math.max(...ys) + m)) - y0;
+    const part = document.createElement('canvas'); part.width = cw; part.height = ch; part.getContext('2d', { willReadFrequently: true }).drawImage(full, -x0, -y0);
+    looks.push({ fit: next.fit, ...Reader.readSet(Reader.normalize(part, true), q.map(p => [p[0] - x0, p[1] - y0]), target) });
+    if (looks.length < 5) continue;
+    const grade = l => l.found + l.fit * 3 - l.dark * 3, best = looks.reduce((a, b) => grade(b) > grade(a) ? b : a); looks = [];
     if (!best.found) { say(`I can see ${spaced(target)}, but the boxes look empty. Try more light or a darker pen.`); await wait(1500); continue; }
+    if (camOnly !== null) { review({ id: target, r: best }); continue; }
     store(target, best); camRead.push(target);
-    $('#cam-got').insertAdjacentHTML('afterbegin', `<div class="peek">${peek(target)}</div>`);
+    $(`#cam-got [data-got="${target}"]`)?.remove();
+    $('#cam-got').insertAdjacentHTML('afterbegin', `<div data-got="${target}"><div class="peek">${peek(target)}</div><button class="link" data-again="${target}">Retake</button></div>`);
     say(`Got ${spaced(target)}${best.found < best.total ? ` (${best.found} of ${best.total} boxes)` : ''}. Hold up the next set.`);
   }
 }
-$('#camera').addEventListener('close', () => { stream?.getTracks().forEach(t => t.stop()); stream = null; $('#video').srcObject = null; if (camRead.length) finishRead(camRead); });
+$('#cam-got').onclick = e => { const id = e.target.dataset.again; if (id === undefined) return; camRead = camRead.filter(i => i !== +id); e.target.parentNode.remove(); say(`Hold up ${spaced(+id)} again.`); };
+$('#cam-again').onclick = () => { review(null); say(`Hold ${spaced(camOnly)} close, so it fills the dashed frame.`); };
+$('#cam-keep').onclick = () => { store(pending.id, pending.r); camRead = [pending.id]; $('#camera').close(); };
+$('#cam-pics').onchange = e => { const f = [...e.target.files], only = camOnly; e.target.value = ''; if (f.length) { $('#camera').close(); openPhotos(f, only); } };
+$('#camera').addEventListener('close', () => { stream?.getTracks().forEach(t => t.stop()); stream = null; pending = null; $('#video').srcObject = null; if (camRead.length) finishRead(camRead); });
 $('#snap').onclick = () => {
   const v = $('#video'); if (!v.videoWidth) return;
-  const c = shrink(v, v.videoWidth, v.videoHeight, 3000); $('#camera').close(); job = { canvas: c, set: nextSet() }; askCorners(false);
+  const c = shrink(v, v.videoWidth, v.videoHeight, 3000); $('#camera').close(); job = { canvas: c, set: camOnly ?? nextSet() }; askCorners(false);
 };
 
 // Corner picker, used for plain paper and when the corner squares can't be found
@@ -191,12 +212,14 @@ $('#corner-go').onclick = () => {
 };
 
 // ---- Checking and redrawing letters ----
+const trio = ch => `<div class="trio"><b>${esc(ch)}</b>${[0, 1, 2].map(v => {
+  const g = glyphs[ch]?.[v];
+  return `<button data-edit="${esc(ch)}" data-v="${v}" class="${g ? '' : 'none'}" aria-label="${esc(ch)}, version ${v + 1}${g ? '' : ', empty'}">${g ? `<svg viewBox="${g.w / 2 - 600} -880 1200 1320"><path transform="scale(1 -1)" d="${Reader.path(g)}"/></svg>` : ''}</button>`;
+}).join('')}</div>`;
 function drawGrid() {
-  $('#grid').innerHTML = SHEETS.map(s => `<h2>${s.name}</h2>` + (s.chars.split('').some(c => versions(c).length) ? s.chars.split('').map(ch => `<div class="trio"><b>${esc(ch)}</b>${[0, 1, 2].map(v => {
-    const g = glyphs[ch]?.[v];
-    return `<button data-edit="${esc(ch)}" data-v="${v}" class="${g ? '' : 'none'}" aria-label="${esc(ch)}, version ${v + 1}${g ? '' : ', empty'}">${g ? `<svg viewBox="${g.w / 2 - 600} -880 1200 1320"><path transform="scale(1 -1)" d="${Reader.path(g)}"/></svg>` : ''}</button>`;
-  }).join('')}</div>`).join('') : `<p class="fine">You haven't scanned these yet. Go back a step to add them, or skip them for now.</p>`)).join('');
+  $('#grid').innerHTML = SHEETS.map((s, g) => `<h2>${s.name}</h2>` + (setsOf(g).some(gotSet) ? setsOf(g).map(id => `<div class="setrow">${SETS[id].chars.split('').map(trio).join('')}<button class="btn line" data-retake="${id}" aria-label="${gotSet(id) ? 'Retake' : 'Scan'} ${esc(spaced(id))}">${gotSet(id) ? 'Retake' : 'Scan'}</button></div>`).join('') : `<p class="fine">You haven't scanned these yet. Go back a step to add them, or skip them for now.</p>`)).join('');
 }
+$('#grid').addEventListener('click', e => { const id = e.target.dataset.retake; if (id !== undefined) openCamera(+id); });
 const pad = $('#pad'), ctx = pad.getContext('2d'); let editing, pen = null, inked = false;
 const clearPad = () => { ctx.clearRect(0, 0, 640, 640); inked = false; };
 $('#grid').addEventListener('click', e => {
@@ -280,7 +303,7 @@ $$('.prog button').forEach(b => b.onclick = () => location.hash = '#make/' + b.d
 
 // Pictures
 $('#example').innerHTML = exampleArt();
-$('#sheetpic').innerHTML = $('#pic1').innerHTML = pageSVG(0).replace(/^<svg[^>]*>|<\/svg>$/g, '');
+$('#sheetpic').innerHTML = $('#pic1').innerHTML = sheetPages([0])[0].replace(/^<svg[^>]*>|<\/svg>$/g, '');
 $('#pic2').innerHTML = setSVG(0) + [0, 1, 2].flatMap(r => [0, 1, 2].map(v => { const b = Reader.cellBox(r, v); return hand('abc'[r], b.x + 31 + [-3, 4, 1][v], b.y + BASE + [.5, -1, 0][v], '#1d2b6b', ` rotate(${[-4, 5, 0][v]})`); })).join('') + '<rect x="4" y="4" width="254" height="235" rx="6" fill="none" stroke="#ffb800" stroke-width="4"/>';
 $('#plainpic').innerHTML = '<rect width="300" height="230" fill="#fff" stroke="#d5dceb"/>' + [0, 1, 2].flatMap(r => [0, 1, 2].map(v => hand('abc'[r], 70 + v * 80, 66 + r * 64, '#1d2b6b', ` rotate(${[-4, 5, 0][v]})`))).join('');
 $('#pic3').innerHTML = '<rect width="320" height="245" fill="#fff"/>' + [1, 2, 3, 4, 5, 6].map(i => `<path d="M0 ${i * 36}H320" stroke="#b5d0ea"/>`).join('') + '<path d="M44 0V245" stroke="#eba3b0"/>' + ['My big essay,', 'written by me', '(and my font)'].map((t, i) => `<text x="58" y="${70 + i * 36}" font-size="34" fill="#1d2b6b" ${HAND}>${t}</text>`).join('');
