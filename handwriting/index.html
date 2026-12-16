@@ -3,89 +3,135 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>My Handwriting Font</title>
-<meta name="description" content="Write the alphabet three times, take a picture, and type in your own handwriting.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M22 12C13 5 5 14 8 21c3 6 12 4 14-8 0 5 0 9 4 12' fill='none' stroke='%232340a8' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=2">
+<title>Handwritten: make your handwriting a font</title>
+<meta name="description" content="Turn your handwriting into a font, write papers with it, and print them.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2310163a'/%3E%3Cpath d='M9 6C8 14 8 20 8 26M8 18c4-5 9-6 10-2 1 3-1 6 2 8 2 1 4 0 5-2' fill='none' stroke='%23ffd24a' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-<nav class="steps" aria-label="Steps">
-  <button data-go="write">1. Write your letters</button>
-  <button data-go="check">2. Check them</button>
-  <button data-go="type">3. Type and print</button>
-</nav>
+<header class="top">
+  <a class="brand" href="#home">Handwritten</a>
+  <nav><a href="#make" data-nav="make">My font</a><a href="#papers" data-nav="papers">My papers</a></nav>
+</header>
 
-<main id="write" class="view" hidden>
-  <header class="practice">
-    <h1>Type in your<br>own handwriting</h1>
-    <svg class="banana" viewBox="-4 -4 270 112" role="img" aria-label="The word banana, handwritten. Each a looks a little different.">
-      <g id="strokes"></g>
-    </svg>
-  </header>
-  <p class="lead">Write every letter three times on paper and show them to your camera, three letters at a time. This page cuts the letters out and makes them a font. When you type, each letter takes turns between your three versions, so no two in a row look the same.</p>
-
-  <div class="methods" role="radiogroup" aria-label="What are you writing on?">
-    <label><input type="radio" name="method" value="sheet" checked> <span>Printed sheet <small>Most accurate</small></span></label>
-    <label><input type="radio" name="method" value="plain"> <span>Plain paper <small>No printer needed for this part</small></span></label>
-  </div>
-
-  <div class="how" data-for="sheet">
-    <svg id="example" viewBox="-1 0 548 128" role="img" aria-label="A letter g sitting on the red line is just right. Above the line is too high and below it is too low. A finished row has the letter a written three times."></svg>
-    <ol>
-      <li>Print the sheets. Each set has three letters, with an example of every letter in a gray box.</li>
-      <li>Write each letter three times with a black or dark blue pen, sitting on the red line. Don't touch the black edges.</li>
-      <li>Open the camera and hold up one set at a time, about a foot away. It takes the picture by itself when it sees all four corner squares.</li>
-    </ol>
-  </div>
-  <div class="how" data-for="plain" hidden>
-    <p>Use blank white paper and a dark pen. Write one set of three letters at a time: the first letter three times across, the next letter below it, then the third. Leave a finger's width between letters. Then take a picture of just that set.</p>
-  </div>
-  <div class="row go"><button class="plainbtn" id="printAll">Print all sheets (6 pages)</button><button class="main" id="useCam">Open camera</button><label class="file">Choose pictures<input type="file" id="photos" accept="image/*" multiple></label></div>
-  <div class="work"><figure data-for="sheet" class="how"><svg id="setpic" viewBox="-1 -1 264 245" role="img" aria-label="One set: a, b and c, each with a printed example and three boxes"></svg><figcaption>One set. This is all the camera needs to see.</figcaption></figure>
-  <div id="sheets"></div></div>
-  <p class="fine">Lowercase is enough to get started. Your pictures stay on this computer and are never uploaded.</p>
-</main>
-
-<main id="check" class="view" hidden>
-  <h1>Check your letters</h1>
-  <p class="lead">Click any letter to redraw it or remove it. Empty boxes are skipped, so one or two versions of a letter is fine.</p>
-  <div id="grid"></div>
-  <div class="foot"><button class="main" data-go="type">Start typing</button> <button class="plainbtn" id="erase">Delete all my letters</button></div>
-</main>
-
-<main id="type" class="view" hidden>
-  <section class="desk">
-    <div class="side">
-      <label class="lab" for="text">Type your paper here</label>
-      <textarea id="text" spellcheck="true"></textarea>
-      <p id="missing" class="notice" hidden></p>
-      <div class="opts">
-        <button class="plainbtn" id="center" type="button">Center this line</button>
-        <label>Paper <select id="o-paper"><option value="college">College ruled</option><option value="wide">Wide ruled</option><option value="plain">Blank</option></select></label>
-        <label>Spacing <select id="o-space"><option value="1">Single</option><option value="2">Double</option></select></label>
-        <label>Page size <select id="o-page"><option value="letter">Letter</option><option value="a4">A4</option></select></label>
-        <label>Ink <select id="o-ink"><option value="#1d2b6b">Blue</option><option value="#1b1b1f">Black</option><option value="#55565c">Pencil</option><option value="#a3202c">Red</option></select></label>
-        <label>Letter size <input id="o-size" type="range" min="14" max="40" step="1"></label>
-        <label>Pen thickness <input id="o-pen" type="range" min="0" max="40" step="2"></label>
-        <label>Messiness <input id="o-mess" type="range" min="0" max="10" step="1"></label>
-      </div>
-      <div class="acts">
-        <button class="main" id="print">Print</button>
-        <button class="plainbtn" id="download">Download font</button>
-      </div>
-      <details><summary>Using the font in other apps</summary>
-        <p>Open the downloaded file and choose Install. It then shows up in your font list as My Handwriting. Pages and TextEdit usually rotate your three versions automatically. In Word, open Format, Font, Advanced and turn on contextual alternates. Apps without that feature show only your first version of each letter.</p>
-        <p>In other apps, the rotation looks back 20 characters. On this page it's exact.</p></details>
+<main id="home" class="view" hidden>
+  <section class="hero">
+    <h1>Make your handwriting a font</h1>
+    <svg class="word" viewBox="0 -746 4548 1159" role="img" aria-label="The word Legendary, handwritten"><path style="--i:0" d="M28 -11Q13 -21 16 -43Q19 -64 29 -87Q40 -112 61 -143Q92 -202 117 -250Q142 -297 163 -339Q185 -381 204 -420Q224 -459 244 -502Q264 -545 285 -594Q307 -643 333 -705Q335 -709 339 -716Q344 -724 350 -728Q356 -732 363 -731Q370 -729 377 -717Q387 -697 378 -663Q370 -629 350 -584Q329 -540 301 -489Q272 -438 241 -385Q210 -332 180 -280Q149 -229 126 -184Q104 -139 91 -102Q79 -65 83 -44Q152 -37 223 -45Q293 -53 363 -64Q434 -75 504 -84Q575 -93 646 -88Q658 -90 667 -79Q676 -68 668 -56Q666 -56 660 -56Q653 -57 646 -57Q640 -57 633 -56Q627 -56 624 -56Q569 -51 496 -39Q423 -26 345 -16Q267 -5 189 1Q111 7 49 0Q48 0 40 -4Q31 -9 28 -11Z"/><path style="--i:1" d="M768 -11Q738 -21 723 -41Q708 -61 703 -85Q698 -109 702 -136Q705 -163 713 -188Q742 -219 779 -259Q815 -300 856 -339Q897 -378 942 -412Q986 -445 1032 -463Q1048 -470 1057 -462Q1066 -455 1070 -439Q1074 -424 1074 -403Q1073 -383 1070 -363Q1067 -344 1062 -328Q1058 -312 1053 -307Q1041 -293 1007 -274Q974 -256 933 -234Q892 -212 851 -188Q810 -165 783 -142Q757 -119 752 -97Q747 -74 779 -56Q812 -52 860 -59Q907 -66 957 -79Q1006 -91 1052 -104Q1098 -117 1127 -125L1139 -114Q1117 -86 1068 -62Q1020 -39 963 -24Q906 -9 853 -4Q799 0 768 -11ZM1001 -384Q1000 -385 986 -375Q973 -366 953 -351Q933 -336 910 -318Q887 -300 868 -284Q849 -269 836 -257Q823 -246 825 -246Q841 -243 866 -250Q891 -258 917 -271Q944 -285 969 -302Q993 -319 1007 -336Q1021 -353 1022 -365Q1022 -378 1001 -384Z"/><path style="--i:2" d="M978 275Q947 265 928 243Q909 222 899 197Q889 172 886 146Q884 121 887 102Q891 82 899 72Q907 62 918 66Q917 151 938 195Q959 238 993 250Q1026 261 1069 244Q1111 228 1155 193Q1198 158 1238 110Q1277 62 1305 9Q1332 -43 1344 -94Q1355 -146 1343 -188Q1255 -124 1206 -107Q1157 -91 1138 -106Q1119 -121 1126 -160Q1133 -199 1155 -246Q1178 -293 1212 -340Q1246 -388 1282 -420Q1318 -452 1352 -461Q1386 -470 1408 -440Q1431 -410 1437 -359Q1442 -308 1434 -245Q1425 -183 1403 -114Q1381 -46 1349 19Q1316 84 1275 140Q1233 195 1186 232Q1138 270 1085 283Q1032 296 978 275ZM1177 -209Q1176 -206 1175 -198Q1175 -190 1175 -182Q1175 -173 1175 -165Q1176 -157 1177 -154Q1208 -146 1241 -169Q1274 -191 1302 -227Q1330 -262 1349 -301Q1368 -340 1373 -366Q1377 -393 1362 -396Q1348 -399 1309 -364Q1297 -354 1277 -335Q1258 -316 1238 -295Q1218 -273 1201 -250Q1184 -228 1177 -209Z"/><path style="--i:3" d="M1551 -13Q1521 -21 1506 -39Q1491 -58 1487 -80Q1483 -103 1488 -129Q1493 -154 1502 -177Q1535 -207 1576 -247Q1617 -286 1662 -324Q1707 -362 1756 -395Q1805 -428 1855 -446Q1871 -452 1881 -446Q1890 -439 1894 -425Q1897 -410 1896 -391Q1894 -372 1890 -353Q1886 -335 1880 -320Q1874 -305 1868 -299Q1855 -286 1819 -268Q1782 -249 1738 -227Q1693 -205 1648 -182Q1604 -159 1575 -137Q1545 -114 1539 -93Q1533 -72 1566 -55Q1601 -52 1652 -61Q1702 -69 1755 -82Q1808 -95 1857 -109Q1907 -123 1938 -131L1950 -121Q1926 -94 1873 -70Q1820 -47 1759 -31Q1698 -15 1641 -9Q1584 -3 1551 -13ZM1817 -370Q1816 -371 1802 -362Q1787 -353 1765 -338Q1743 -323 1717 -306Q1692 -288 1671 -273Q1650 -257 1636 -246Q1622 -235 1624 -236Q1641 -233 1667 -241Q1694 -249 1723 -262Q1752 -276 1779 -293Q1806 -309 1822 -325Q1838 -341 1839 -353Q1840 -365 1817 -370Z"/><path style="--i:4" d="M2269 -11Q2266 -43 2274 -75Q2282 -106 2296 -137Q2311 -168 2327 -199Q2343 -229 2354 -259Q2366 -289 2371 -318Q2376 -347 2367 -375Q2343 -384 2311 -371Q2279 -358 2244 -333Q2209 -307 2171 -272Q2134 -237 2098 -202Q2062 -166 2030 -134Q1998 -102 1972 -81Q1946 -60 1929 -54Q1911 -49 1905 -66Q1904 -67 1917 -91Q1929 -115 1947 -151Q1965 -188 1987 -229Q2009 -271 2028 -308Q2048 -345 2062 -370Q2077 -396 2081 -397Q2102 -384 2102 -368Q2103 -352 2097 -334Q2091 -317 2083 -300Q2076 -282 2081 -265Q2097 -275 2125 -294Q2152 -313 2185 -334Q2218 -354 2253 -374Q2289 -394 2320 -405Q2352 -416 2376 -417Q2401 -418 2413 -402Q2425 -387 2420 -351Q2416 -315 2390 -254Q2387 -247 2375 -221Q2364 -195 2351 -166Q2338 -136 2327 -110Q2315 -84 2312 -77Q2312 -73 2310 -63Q2309 -53 2307 -41Q2305 -28 2301 -17Q2297 -6 2291 0Q2285 6 2277 -1Q2270 -9 2269 -11Z"/><path style="--i:5" d="M2870 -22Q2833 -48 2816 -85Q2800 -123 2792 -166H2781Q2702 -102 2644 -69Q2586 -37 2546 -30Q2506 -22 2483 -36Q2461 -50 2455 -76Q2448 -102 2457 -137Q2466 -172 2487 -208Q2509 -243 2543 -275Q2577 -308 2622 -328Q2666 -349 2720 -354Q2774 -359 2837 -342L2848 -354L2979 -618Q3006 -614 3011 -595Q3016 -575 3010 -552Q3005 -528 2995 -506Q2984 -484 2979 -475Q2977 -469 2968 -452Q2960 -436 2949 -413Q2938 -390 2925 -364Q2912 -339 2901 -316Q2890 -293 2881 -276Q2872 -259 2870 -254Q2853 -218 2854 -177Q2855 -137 2858 -100Q2862 -82 2874 -71Q2886 -60 2899 -50Q2912 -41 2925 -32Q2938 -23 2947 -11Q2943 2 2932 2Q2920 3 2907 -2Q2895 -7 2884 -14Q2873 -21 2870 -22ZM2506 -66Q2510 -50 2536 -57Q2562 -63 2597 -85Q2632 -107 2671 -139Q2711 -170 2743 -201Q2774 -232 2792 -259Q2811 -285 2804 -298Q2773 -314 2736 -314Q2699 -314 2663 -301Q2626 -288 2592 -264Q2559 -240 2536 -209Q2513 -178 2503 -141Q2494 -104 2506 -66Z"/><path style="--i:6" d="M3037 -22Q3014 -42 3011 -80Q3009 -118 3022 -166Q3035 -214 3061 -266Q3087 -318 3121 -366Q3155 -413 3195 -451Q3235 -488 3275 -506Q3315 -524 3354 -519Q3392 -514 3423 -475Q3442 -450 3446 -425Q3450 -400 3445 -375Q3440 -349 3430 -322Q3419 -295 3409 -268Q3398 -240 3392 -212Q3386 -184 3390 -154Q3395 -117 3423 -110Q3451 -104 3491 -114Q3530 -125 3574 -148Q3618 -172 3656 -195Q3693 -219 3718 -236Q3743 -254 3743 -254Q3771 -260 3774 -250Q3777 -241 3763 -223Q3749 -205 3721 -182Q3692 -159 3656 -138Q3620 -116 3579 -99Q3538 -81 3499 -75Q3460 -68 3425 -76Q3391 -83 3368 -110Q3357 -122 3352 -134Q3347 -146 3335 -154Q3320 -141 3300 -119Q3279 -97 3255 -75Q3231 -53 3205 -33Q3178 -14 3149 -4Q3121 6 3092 3Q3063 0 3037 -22ZM3048 -56Q3057 -24 3087 -27Q3117 -29 3157 -57Q3197 -84 3240 -131Q3283 -179 3317 -237Q3352 -295 3370 -359Q3388 -424 3379 -486Q3355 -505 3320 -488Q3285 -471 3246 -432Q3206 -394 3167 -340Q3129 -287 3100 -233Q3070 -179 3055 -131Q3040 -83 3048 -56Z"/><path style="--i:7" d="M3695 -11Q3693 -12 3696 -34Q3698 -56 3703 -89Q3708 -122 3716 -162Q3724 -202 3732 -239Q3741 -275 3751 -303Q3762 -331 3771 -342Q3778 -349 3785 -342Q3792 -336 3799 -327Q3806 -317 3812 -310Q3819 -303 3827 -309Q3854 -347 3887 -381Q3920 -416 3960 -441Q3964 -444 3981 -451Q3999 -457 4021 -463Q4044 -470 4068 -474Q4092 -479 4109 -478Q4126 -478 4132 -469Q4139 -461 4126 -441Q4067 -440 4017 -407Q3966 -374 3923 -325Q3880 -276 3845 -219Q3810 -162 3784 -113Q3758 -64 3741 -32Q3724 0 3716 0Q3715 0 3707 -4Q3699 -9 3695 -11Z"/><path style="--i:8" d="M3976 375Q3967 361 3976 333Q3985 304 4002 273Q4020 242 4038 215Q4056 188 4064 177Q4072 166 4088 145Q4104 123 4125 96Q4146 68 4168 38Q4191 8 4212 -19Q4232 -46 4249 -67Q4266 -89 4273 -100Q4281 -108 4273 -127Q4266 -146 4250 -170Q4233 -195 4213 -225Q4193 -255 4177 -286Q4161 -316 4153 -347Q4145 -377 4152 -403Q4163 -411 4176 -394Q4188 -377 4203 -347Q4217 -317 4232 -282Q4248 -246 4263 -217Q4277 -188 4292 -172Q4306 -155 4318 -165Q4344 -184 4368 -212Q4393 -241 4415 -272Q4438 -304 4458 -333Q4478 -363 4495 -386Q4502 -395 4508 -398Q4515 -401 4528 -396Q4539 -393 4524 -362Q4510 -332 4479 -284Q4447 -236 4404 -175Q4360 -114 4312 -48Q4264 18 4215 83Q4167 148 4126 205Q4086 261 4057 303Q4028 346 4020 365Q4016 374 4011 383Q4007 392 3999 397Q3997 396 3994 394Q3990 391 3987 387Q3983 384 3980 380Q3977 377 3976 375Z"/></svg>
+    <div class="pitch">
+      <p>Write the alphabet on paper, show it to your camera, and type in your own handwriting. Then write your papers here and print them.</p>
+      <div class="row"><a class="btn gold" href="#make" id="home-go">Make my font</a><a class="btn ghost" href="#papers" id="home-papers">Open my papers</a></div>
     </div>
-    <div id="pages" aria-label="Your paper"></div>
+  </section>
+  <section class="trip">
+    <div><svg id="pic1" viewBox="0 0 612 792" aria-hidden="true"></svg><h2>Print and fill in</h2><p>Each sheet shows you what to write and where.</p></div>
+    <div><svg id="pic2" viewBox="-1 -1 264 245" aria-hidden="true"></svg><h2>Show your camera</h2><p>It reads three letters at a time, all by itself.</p></div>
+    <div><svg id="pic3" viewBox="0 0 320 245" aria-hidden="true"></svg><h2>Write and print</h2><p>Type right on the page. Every repeated letter looks a little different.</p></div>
+  </section>
+</main>
+
+<main id="make" class="view" hidden>
+  <ol class="prog" aria-label="Steps"><li><button data-step="1">Print</button></li><li><button data-step="2">Write</button></li><li><button data-step="3">Scan</button></li><li><button data-step="4">Check</button></li><li><button data-step="5">Done</button></li></ol>
+
+  <section class="step" data-s="1" hidden>
+    <h1 data-for="plain">Get some plain paper</h1>
+    <h1 data-for="sheet">Print your sheets</h1>
+    <p class="lead" data-for="plain">You'll write your letters by hand, three at a time. The next step shows you how.</p>
+    <p class="lead" data-for="sheet">Pick what you want in your font. Lowercase is enough to start, and you can add the rest any time.</p>
+    <div class="split">
+      <div>
+        <div data-for="sheet">
+          <label class="pickrow"><input type="checkbox" name="pack" value="0" checked><span><b>Lowercase</b> a to z</span><i>2 pages</i></label>
+          <label class="pickrow"><input type="checkbox" name="pack" value="1" checked><span><b>Capitals</b> A to Z</span><i>2 pages</i></label>
+          <label class="pickrow"><input type="checkbox" name="pack" value="2" checked><span><b>Numbers and punctuation</b></span><i>2 pages</i></label>
+          <button class="btn blue big" id="printAll">Print 6 pages</button>
+          <p class="alt">No printer? <button class="link" data-method="plain">Use plain paper instead</button></p>
+        </div>
+        <div data-for="plain">
+          <p class="say">You need a few sheets of blank white paper and a dark pen.</p>
+          <p class="alt">Have a printer? It's more accurate. <button class="link" data-method="sheet">Use printed sheets</button></p>
+        </div>
+      </div>
+      <svg class="sheetpic" id="sheetpic" viewBox="0 0 612 792" aria-hidden="true"></svg>
+    </div>
+  </section>
+
+  <section class="step" data-s="2" hidden>
+    <h1>Write each letter three times</h1>
+    <div data-for="sheet">
+      <p class="lead">Copy the gray example into the three boxes next to it. Sit every letter on the red line.</p>
+      <svg id="example" viewBox="-1 18 280 110" role="img" aria-label="A letter g sitting on the red line is just right. Above the line is too high and below it is too low."></svg>
+      <ul class="tips"><li>Use a black or dark blue pen. Felt tip works best, and red won't show up.</li><li>Don't touch the black edges of the box.</li><li>Write the way you normally do. Small differences make it look real.</li></ul>
+    </div>
+    <div data-for="plain">
+      <p class="lead">Write three letters at a time, like this. Each letter goes three times across, then the next letter goes below it.</p>
+      <svg id="plainpic" viewBox="0 0 300 230" role="img" aria-label="Three rows: a a a, b b b, c c c"></svg>
+      <ul class="tips"><li>Use a dark pen on blank white paper.</li><li>Leave a finger's width between letters, and don't join them up.</li></ul>
+    </div>
+  </section>
+
+  <section class="step" data-s="3" hidden>
+    <h1>Show them to your camera</h1>
+    <p class="lead" data-for="sheet">Hold up one set of three letters, about a foot away. The picture takes itself, then you hold up the next set.</p>
+    <p class="lead" data-for="plain">Take a picture of one set of three letters at a time, then drag the box to fit around it.</p>
+    <div class="row"><button class="btn blue big" id="useCam">Open camera</button><label class="btn line file">Choose pictures<input type="file" id="photos" accept="image/*" multiple></label></div>
+    <div id="sheets"></div>
+    <p class="fine">Your pictures stay on this computer. They are never uploaded.</p>
+  </section>
+
+  <section class="step" data-s="4" hidden>
+    <h1>Check your letters</h1>
+    <p class="lead">Does anything look wrong? Click it to draw it again or remove it. One or two good versions of a letter is fine.</p>
+    <div id="grid"></div>
+    <p class="alt"><button class="link danger" id="erase">Delete all my letters and start over</button></p>
+  </section>
+
+  <section class="step" data-s="5" hidden>
+    <h1>Your font is ready</h1>
+    <div id="proof"></div>
+    <div class="row"><button class="btn blue big" id="firstPaper">Write a paper</button><button class="btn line" id="download">Download font</button></div>
+    <details><summary>Using the font in Word, Pages and other apps</summary>
+      <p>Open the downloaded file and choose Install. It shows up in your font list as My Handwriting. Pages and TextEdit usually rotate your three versions automatically. In Word, open Format, Font, Advanced and turn on contextual alternates. Some apps only show your first version of each letter.</p></details>
+  </section>
+
+  <footer class="bar"><button class="btn line" id="back">Back</button><button class="btn blue" id="next">Next</button></footer>
+</main>
+
+<main id="papers" class="view" hidden>
+  <aside>
+    <button class="btn blue" id="newPaper">New paper</button>
+    <label class="btn line file">Open a file<input type="file" id="openFile" accept=".docx,.txt,.md,text/plain"></label>
+    <div id="list"></div>
+  </aside>
+  <section class="work">
+    <div class="tools">
+      <input id="title" aria-label="Paper name" maxlength="80" spellcheck="false">
+      <div class="set">
+        <label>Paper <select id="o-paper"><option value="college">College ruled</option><option value="wide">Wide ruled</option><option value="plain">Blank</option></select></label>
+        <label>Ink <select id="o-ink"><option value="#1d2b6b">Blue</option><option value="#1b1b1f">Black</option><option value="#55565c">Pencil</option><option value="#a3202c">Red</option></select></label>
+        <div class="seg" role="group" aria-label="Alignment"><button data-align="" aria-label="Align left"><svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h9M3 15h12"/></svg></button><button data-align="c" aria-label="Center"><svg viewBox="0 0 20 20"><path d="M3 5h14M6 10h8M4 15h12"/></svg></button><button data-align="r" aria-label="Align right"><svg viewBox="0 0 20 20"><path d="M3 5h14M8 10h9M5 15h12"/></svg></button></div>
+        <details id="more"><summary class="btn line">More options</summary><div class="pop">
+          <label>Letter size <input id="o-size" type="range" min="14" max="40" step="1"></label>
+          <label>Pen thickness <input id="o-pen" type="range" min="0" max="40" step="2"></label>
+          <label>Messiness <input id="o-mess" type="range" min="0" max="10" step="1"></label>
+          <label>Line spacing <select id="o-space"><option value="1">Single</option><option value="2">Double</option></select></label>
+          <label>Page size <select id="o-page"><option value="letter">Letter</option><option value="a4">A4</option></select></label>
+        </div></details>
+        <button class="btn blue" id="print">Print</button>
+      </div>
+      <p id="missing" hidden></p>
+    </div>
+    <div id="pages"></div>
+    <textarea id="ta" aria-label="Your paper" wrap="off" autocapitalize="sentences" autocomplete="off" spellcheck="false"></textarea>
   </section>
 </main>
 
 <dialog id="draw">
   <h2 id="draw-title"></h2>
   <canvas id="pad" width="640" height="640"></canvas>
-  <p class="fine">Draw with your finger, mouse or trackpad. The solid line is where letters sit.</p>
-  <div class="row"><button class="main" id="draw-save">Use this</button><button class="plainbtn" id="draw-clear">Clear</button><button class="plainbtn" id="draw-remove">Remove letter</button><button class="plainbtn" data-close>Cancel</button></div>
+  <p class="fine">Draw with your finger, mouse or trackpad. Sit the letter on the solid line.</p>
+  <div class="row"><button class="btn blue" id="draw-save">Use this</button><button class="btn line" id="draw-clear">Clear</button><button class="btn line" id="draw-remove">Remove letter</button><button class="btn line" data-close>Cancel</button></div>
 </dialog>
 
 <dialog id="corners">
@@ -93,7 +139,7 @@
   <p id="corner-help"></p>
   <label class="pick">This set is <select id="corner-set"></select></label>
   <div id="stage"><canvas id="photo"></canvas><svg id="quad"><polygon></polygon></svg></div>
-  <div class="row"><button class="main" id="corner-go">Read letters</button><button class="plainbtn" id="corner-rotate">Rotate picture</button><button class="plainbtn" data-close>Cancel</button></div>
+  <div class="row"><button class="btn blue" id="corner-go">Read letters</button><button class="btn line" id="corner-rotate">Rotate picture</button><button class="btn line" data-close>Cancel</button></div>
 </dialog>
 
 <dialog id="camera">
@@ -101,14 +147,15 @@
   <p id="cam-say" role="status"></p>
   <div id="cam-view"><video id="video" playsinline muted></video><svg id="cam-box" preserveAspectRatio="xMidYMid meet"></svg></div>
   <div id="cam-got"></div>
-  <div class="row"><button class="main" id="snap">Take picture</button><button class="main" id="cam-done" data-close>Done</button></div>
+  <div class="row"><button class="btn blue" id="snap">Take picture</button><button class="btn blue" id="cam-done" data-close>Done</button></div>
 </dialog>
 
 <div id="toast" role="status"></div>
 <svg id="defs" aria-hidden="true"><defs></defs></svg>
 <div id="printout" aria-hidden="true"></div>
-<script src="reader.js?v=2"></script>
-<script src="font.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="reader.js?v=3"></script>
+<script src="font.js?v=3"></script>
+<script src="app.js?v=3"></script>
+<script src="editor.js?v=3"></script>
 </body>
 </html>
