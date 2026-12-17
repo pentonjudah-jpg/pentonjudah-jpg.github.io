@@ -69,6 +69,16 @@ const FontFile = (() => {
     return o.add(L).add(tail);
   }
 
+  // Pair spacing, one amount per pair of characters.
+  function gpos(sets, amount, count) {
+    const n = sets.length + 1, classes = B().u16(1, 2, count - 2); sets.forEach((s, i) => s.forEach(() => classes.u16(i + 1)));
+    const head = 16 + n * n * 2, sub = B().u16(2, head, 4, 0, head + 10, head + 10, n, n);
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) sub.u16(a && b ? amount(a - 1, b - 1) : 0);
+    sub.u16(2, 1, 2, count - 1, 0).add(classes);
+    const scripts = B().u16(2).str('DFLT').u16(14).str('latn').u16(14).u16(4, 0, 0, 0xFFFF, 1, 0), feats = B().u16(1).str('kern').u16(8, 0, 1, 0);
+    return B().u16(1, 0, 10, 10 + scripts.n, 10 + scripts.n + feats.n).add(scripts).add(feats).u16(1, 4, 2, 0, 1, 8).add(sub);
+  }
+
   // variants: Map(character -> [glyph, ...])
   function build(variants, family, spaceWidth) {
     const glyphs = [{ w: 500, c: [] }, { w: spaceWidth, c: [] }], cmap = new Map([[32, 1], [160, 1]]), sets = [];
@@ -98,6 +108,7 @@ const FontFile = (() => {
     for (const [id, s] of names) { nm.u16(3, 1, 0x409, id, s.length * 2, st.n); for (const c of s.split('')) st.u16(c.charCodeAt(0)); }
     const date = Math.floor(Date.now() / 1000) + 2082844800;
     const T = {
+      'GPOS': gpos(sets, (a, b) => Math.max(...sets[a].flatMap(i => sets[b].map(j => Quality.kern(glyphs[i], glyphs[j])))), N),
       'GSUB': gsub(sets, N),
       'OS/2': B().u16(4, Math.round(maxW / 2), 400, 5, 0, 650, 600, 0, 75, 650, 600, 0, 350, 50, 300, 0).u8(3, 0, 0, 0, 0, 0, 0, 0, 0, 0).u32(3, 0, 0, 0).str('HAND').u16(64, codes[0], codes[codes.length - 1], ASC, -DESC, 0, Math.max(ASC, box[3]), Math.max(DESC, -box[1])).u32(1, 0).u16(400, 690, 0, 32, LOOKBACK + 1),
       'cmap': B().u16(0, 2, 0, 3).u32(20).u16(3, 1).u32(20).add(sub),

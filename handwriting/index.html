@@ -7,7 +7,7 @@
 <meta name="description" content="Turn your handwriting into a font, write papers with it, and print them.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2310163a'/%3E%3Cpath d='M9 6C8 14 8 20 8 26M8 18c4-5 9-6 10-2 1 3-1 6 2 8 2 1 4 0 5-2' fill='none' stroke='%23ffd24a' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <header class="top">
@@ -22,6 +22,7 @@
     <div class="pitch">
       <p>Write the alphabet on paper, show it to your camera, and type in your own handwriting. Then write your papers here and print them.</p>
       <div class="row"><a class="btn gold" href="#make" id="home-go">Make my font</a><a class="btn ghost" href="#papers" id="home-papers">Open my papers</a></div>
+      <label class="restore file">Have a backup? <span>Open it</span><input type="file" data-restore accept=".json,application/json"></label>
     </div>
   </section>
   <section class="trip">
@@ -32,7 +33,7 @@
 </main>
 
 <main id="make" class="view" hidden>
-  <ol class="prog" aria-label="Steps"><li><button data-step="1">Print</button></li><li><button data-step="2">Write</button></li><li><button data-step="3">Scan</button></li><li><button data-step="4">Check</button></li><li><button data-step="5">Done</button></li></ol>
+  <ol class="prog" aria-label="Steps"><li><button data-step="1">Print</button></li><li><button data-step="2">Write</button></li><li><button data-step="3">Scan and check</button></li><li><button data-step="4">Done</button></li></ol>
 
   <section class="step" data-s="1" hidden>
     <h1 data-for="plain">Get some plain paper</h1>
@@ -73,24 +74,24 @@
 
   <section class="step" data-s="3" hidden>
     <h1>Show them to your camera</h1>
-    <p class="lead" data-for="sheet">Hold up one set of three letters, close enough to fill the dashed frame. The picture takes itself, then you hold up the next set.</p>
+    <p class="lead" data-for="sheet">Hold up one set of three letters, close enough to fill the dashed frame. The picture takes itself, and you keep it or retake it.</p>
     <p class="lead" data-for="plain">Take a picture of one set of three letters at a time, then drag the box to fit around it.</p>
     <div class="row"><button class="btn blue big" id="useCam">Open camera</button><label class="btn line file">Choose pictures<input type="file" id="photos" accept="image/*" multiple></label></div>
+    <div id="after" hidden>
+      <h2 id="doubt-title"></h2>
+      <p class="fine" id="doubt-say"></p>
+      <div id="doubt"></div>
+      <details id="allLetters"><summary>See all my letters</summary><div id="grid"></div><p class="alt"><button class="link danger" id="erase">Delete all my letters and start over</button></p></details>
+    </div>
+    <p class="fine" id="count"></p>
     <div id="sheets"></div>
     <p class="fine">Your pictures stay on this computer. They are never uploaded.</p>
   </section>
 
   <section class="step" data-s="4" hidden>
-    <h1>Check your letters</h1>
-    <p class="lead">If a row looks rough, click Retake and hold it closer to the camera. To fix just one letter, click it and draw it.</p>
-    <div id="grid"></div>
-    <p class="alt"><button class="link danger" id="erase">Delete all my letters and start over</button></p>
-  </section>
-
-  <section class="step" data-s="5" hidden>
     <h1>Your font is ready</h1>
     <div id="proof"></div>
-    <div class="row"><button class="btn blue big" id="firstPaper">Write a paper</button><button class="btn line" id="toDocs">Use it in Google Docs</button><button class="btn line" id="download">Download font for Word or Pages</button></div>
+    <div class="row"><button class="btn blue big" id="firstPaper">Write a paper</button><button class="btn line" id="toDocs">Use it in Google Docs</button><button class="btn line" id="download">Download font for Word or Pages</button><button class="btn line" data-backup>Save backup</button></div>
     <details><summary>How to install the downloaded font</summary>
       <p>Open the downloaded file and choose Install. It shows up in your font list as My Handwriting. Pages and TextEdit usually rotate your three versions automatically. In Word, open Format, Font, Advanced and turn on contextual alternates. Some apps only show your first version of each letter. The file doesn't work in Google Docs, which doesn't let people add their own fonts. Use the Google Docs button instead.</p></details>
   </section>
@@ -103,6 +104,7 @@
     <button class="btn blue" id="newPaper">New paper</button>
     <label class="btn line file">Open a file<input type="file" id="openFile" accept=".docx,.txt,.md,text/plain"></label>
     <div id="list"></div>
+    <div class="backup"><b>Backup</b><p>Your font and papers are only saved in this browser. <span id="backed"></span>.</p><button class="btn line" data-backup>Save backup</button><label class="btn line file">Open backup<input type="file" data-restore accept=".json,application/json"></label></div>
   </aside>
   <section class="work">
     <div class="tools">
@@ -111,19 +113,23 @@
         <label>Paper <select id="o-paper"><option value="college">College ruled</option><option value="wide">Wide ruled</option><option value="plain">Blank</option></select></label>
         <label>Ink <select id="o-ink"><option value="#1d2b6b">Blue</option><option value="#1b1b1f">Black</option><option value="#55565c">Pencil</option><option value="#a3202c">Red</option></select></label>
         <div class="seg" role="group" aria-label="Alignment"><button data-align="" aria-label="Align left"><svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h9M3 15h12"/></svg></button><button data-align="c" aria-label="Center"><svg viewBox="0 0 20 20"><path d="M3 5h14M6 10h8M4 15h12"/></svg></button><button data-align="r" aria-label="Align right"><svg viewBox="0 0 20 20"><path d="M3 5h14M8 10h9M5 15h12"/></svg></button></div>
+        <button class="btn line" id="heading">Heading</button>
         <details id="more"><summary class="btn line">More options</summary><div class="pop">
           <label>Letter size <input id="o-size" type="range" min="14" max="40" step="1"></label>
           <label>Pen thickness <input id="o-pen" type="range" min="0" max="40" step="2"></label>
           <label>Messiness <input id="o-mess" type="range" min="0" max="10" step="1"></label>
           <label>Line spacing <select id="o-space"><option value="1">Single</option><option value="2">Double</option></select></label>
           <label>Page size <select id="o-page"><option value="letter">Letter</option><option value="a4">A4</option></select></label>
+          <label>Spell check <select id="o-spell"><option value="1">On</option><option value="0">Off</option></select></label>
         </div></details>
         <button class="btn line" id="gdocs">Google Docs</button>
         <button class="btn blue" id="print">Print</button>
       </div>
+      <button class="link" id="spell" hidden></button>
       <p id="missing" hidden></p>
     </div>
     <div id="pages"></div>
+    <div id="fix" hidden></div>
     <textarea id="ta" aria-label="Your paper" wrap="off" autocapitalize="sentences" autocomplete="off" spellcheck="false"></textarea>
   </section>
 </main>
@@ -141,6 +147,19 @@
   <label class="pick">This set is <select id="corner-set"></select></label>
   <div id="stage"><canvas id="photo"></canvas><svg id="quad"><polygon></polygon></svg></div>
   <div class="row"><button class="btn blue" id="corner-go">Read letters</button><button class="btn line" id="corner-rotate">Rotate picture</button><button class="btn line" data-close>Cancel</button></div>
+</dialog>
+
+<dialog id="headbox">
+  <h2>Heading</h2>
+  <p class="fine">This goes at the top of your paper. Leave out anything you don't need.</p>
+  <form id="headform">
+    <label>Your name <input id="h-name" maxlength="60" autocomplete="name"></label>
+    <label>Teacher <input id="h-teacher" maxlength="60" autocomplete="off"></label>
+    <label>Class <input id="h-class" maxlength="60" autocomplete="off"></label>
+    <label>Date <input id="h-date" maxlength="40" autocomplete="off"></label>
+    <label>Side of the page <select id="h-side"><option value="l">Left</option><option value="r">Right</option></select></label>
+    <div class="row"><button class="btn blue" id="h-add">Add heading</button><button type="button" class="btn line" id="h-remove">Remove it</button><button type="button" class="btn line" data-close>Cancel</button></div>
+  </form>
 </dialog>
 
 <dialog id="gd">
@@ -161,15 +180,16 @@
   <div id="cam-view"><video id="video" playsinline muted></video><svg id="cam-box" preserveAspectRatio="xMidYMid meet"></svg></div>
   <div id="cam-review" hidden></div>
   <div id="cam-got"></div>
-  <div class="row"><button class="btn blue" id="snap">Take picture</button><button class="btn blue" id="cam-keep">Keep it</button><button class="btn line" id="cam-again">Take it again</button><button class="btn line" id="cam-done" data-close>Done</button><label class="btn line file" id="cam-file">Use a picture instead<input type="file" id="cam-pics" accept="image/*" multiple></label></div>
+  <div class="row"><button class="btn blue" id="snap">Take picture</button><button class="btn blue" id="cam-keep">Keep</button><button class="btn line" id="cam-again">Retake</button><button class="btn line" id="cam-done" data-close>Done</button><label class="btn line file" id="cam-file">Use a picture instead<input type="file" id="cam-pics" accept="image/*" multiple></label></div>
 </dialog>
 
 <div id="toast" role="status"></div>
 <svg id="defs" aria-hidden="true"><defs></defs></svg>
 <div id="printout" aria-hidden="true"></div>
-<script src="reader.js?v=5"></script>
-<script src="font.js?v=5"></script>
-<script src="app.js?v=5"></script>
-<script src="editor.js?v=5"></script>
+<script src="reader.js?v=6"></script>
+<script src="quality.js?v=6"></script>
+<script src="font.js?v=6"></script>
+<script src="app.js?v=6"></script>
+<script src="editor.js?v=6"></script>
 </body>
 </html>

@@ -11,7 +11,7 @@ if (!load('tidied', false)) { // letters saved before tidying existed: remove st
   for (const ch in glyphs) glyphs[ch] = glyphs[ch].map(g => { try { return g && Reader.clean(ch, g); } catch { return g; } });
   save('glyphs', glyphs); save('tidied', true);
 }
-let step = load('step', 1), fontChanged = true;
+let step = Math.min(4, load('step', 1)), fontChanged = true;
 
 let toastTimer;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 6000); }
@@ -58,7 +58,14 @@ function drawSheets() {
   const plain = method === 'plain';
   $$('[data-for]').forEach(h => h.hidden = h.dataset.for !== method);
   $('#sheetpic').style.display = plain ? 'none' : '';
-  $('#sheets').innerHTML = SHEETS.map((s, g) => `<section class="group"><h2>${s.name}</h2><div class="tiles">${setsOf(g).map(id => { const n = gotSet(id), all = SETS[id].chars.length * 3; return `<div class="tile ${n ? 'done' : ''}"><div class="peek">${peek(id)}</div>${n && n < all ? `<span>${n} of ${all}</span>` : ''}</div>`; }).join('')}</div></section>`).join('');
+  const bad = Quality.rough(glyphs), done = SETS.filter((_, i) => gotSet(i)).length;
+  $('#sheets').innerHTML = SHEETS.map((s, g) => `<section class="group"><h2>${s.name}</h2><div class="tiles">${setsOf(g).map(id => { const n = gotSet(id), off = SETS[id].chars.split('').some(c => [0, 1, 2].some(v => bad.has(c + v))); return `<button class="tile ${n ? (off ? 'off' : 'done') : ''}" data-retake="${id}" aria-label="${n ? 'Retake' : 'Scan'} ${esc(spaced(id))}"><span class="peek">${peek(id)}</span></button>`; }).join('')}</div></section>`).join('');
+  $('#count').textContent = done ? `${done} of ${SETS.length} sets scanned. Click one to take it again.` : ''; $('#after').hidden = !done;
+  const list = [...bad].filter(([k]) => ALL.includes(k[0]));
+  $('#doubt-title').textContent = list.length ? `${list.length} letter${list.length > 1 ? 's look' : ' looks'} rough` : 'Your letters look good';
+  $('#doubt-say').textContent = list.length ? 'Everything else looks good, so these are the only ones to check.' : 'Nothing stands out. You can move on.';
+  $('#doubt').innerHTML = list.map(([k, why]) => { const ch = k[0], v = +k[1], g = glyphs[ch]?.[v], id = SETS.findIndex(s => s.chars.includes(ch)); return `<div class="bad"><div class="badpic">${g ? pic(g) : ''}</div><div><b>${esc(ch)}</b> <span>version ${v + 1}</span><p>${why}</p><div><button class="link" data-retake="${id}">Retake</button><button class="link" data-edit="${esc(ch)}" data-v="${v}">Draw it</button>${g ? `<button class="link" data-fine="${esc(ch)}" data-v="${v}">It's fine</button>` : ''}</div></div></div>`; }).join('');
+  if ($('#allLetters').open) drawGrid(bad);
   $('#next').disabled = step === 3 && !any(); $$('.prog button').forEach(b => b.disabled = +b.dataset.step > 3 && !any());
 }
 $$('[data-method]').forEach(b => b.onclick = () => { method = b.dataset.method; save('method', method); drawSheets(); });
@@ -108,9 +115,9 @@ async function openPhotos(files, only = null) {
 const toastOff = () => $('#toast').classList.remove('on');
 function store(id, r) { for (const c of SETS[id].chars) delete glyphs[c]; Object.assign(glyphs, r.glyphs); keep(); }
 function finishRead(ids, missed = 0, small = []) {
-  drawSheets(); if (step === 4) drawGrid();
-  const short = ids.filter(id => gotSet(id) < SETS[id].chars.length * 3);
-  toast(`Read ${ids.length > 4 ? `${ids.length} sets` : ids.map(spaced).join(', ')}.` + (short.length ? ` Some boxes in ${short.map(spaced).join(', ')} were empty or unclear.` : '') + (missed ? ` ${missed} picture${missed > 1 ? 's' : ''} couldn't be read.` : '') + (small.length ? ` ${small.map(spaced).join(', ')} looked far away. Retake closer if the letters look rough.` : ''));
+  drawSheets();
+  const off = [...Quality.rough(glyphs).keys()].filter(k => ids.some(id => SETS[id].chars.includes(k[0]))).length;
+  toast(`Read ${ids.length > 4 ? `${ids.length} sets` : ids.map(spaced).join(', ')}.` + (off ? ` ${off} letter${off > 1 ? 's look' : ' looks'} rough, see below.` : '') + (missed ? ` ${missed} picture${missed > 1 ? 's' : ''} couldn't be read.` : '') + (small.length ? ` ${small.map(spaced).join(', ')} looked far away. Retake closer if the letters look rough.` : ''));
 }
 function keep() { fontChanged = true; if (!save('glyphs', glyphs)) toast('This browser won\'t save your letters. Download the font before you close this page.'); }
 $('#photos').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) openPhotos(f); };
@@ -118,11 +125,15 @@ $('#photos').onchange = e => { const f = [...e.target.files]; e.target.value = '
 // ---- Camera: watches for a set, waits until it's close enough, takes several looks, keeps the sharpest ----
 let stream, camRead = [], camOnly = null, pending = null;
 const say = t => $('#cam-say').textContent = t;
-const nine = (id, set) => SETS[id].chars.split('').map(ch => [0, 1, 2].map(v => { const g = set[ch]?.[v]; return `<span>${g ? `<svg viewBox="${g.w / 2 - 600} -880 1200 1320"><path transform="scale(1 -1)" d="${Reader.path(g)}"/></svg>` : ''}</span>`; }).join('')).join('');
+const pic = g => `<svg viewBox="${g.w / 2 - 600} -880 1200 1320"><path transform="scale(1 -1)" d="${Reader.path(g)}"/></svg>`;
+const nine = (id, set, bad) => SETS[id].chars.split('').map(ch => [0, 1, 2].map(v => `<span class="${bad.has(ch + v) ? 'off' : ''}">${set[ch]?.[v] ? pic(set[ch][v]) : ''}</span>`).join('')).join('');
 function review(p) {
   pending = p; const on = !!p;
   $('#cam-review').hidden = $('#cam-keep').hidden = $('#cam-again').hidden = !on; $('#cam-view').hidden = on; $('#cam-done').hidden = on || method === 'plain'; $('#cam-file').hidden = on;
-  if (on) { $('#cam-review').innerHTML = nine(p.id, p.r.glyphs); say(p.r.found < p.r.total ? `${p.r.total - p.r.found} of these boxes couldn't be read. Keep it anyway?` : 'Does this look right?'); $('#cam-keep').focus(); }
+  if (on) {
+    const bad = Quality.rough({ ...glyphs, ...p.r.glyphs }), n = SETS[p.id].chars.split('').reduce((t, c) => t + [0, 1, 2].filter(v => bad.has(c + v)).length, 0);
+    $('#cam-review').innerHTML = nine(p.id, p.r.glyphs, bad); say(n ? `${spaced(p.id)}: the yellow ${n > 1 ? `${n} look` : 'one looks'} rough. Keep it or retake it?` : `${spaced(p.id)} looks good.`); $(n ? '#cam-again' : '#cam-keep').focus();
+  }
 }
 async function openCamera(only = null) {
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 3840 }, height: { ideal: 2160 }, facingMode: 'environment' } }); }
@@ -145,7 +156,7 @@ async function watch(mine) {
     const need = Math.min(2.4, VW * .34 / Reader.SET.w), far = next && next.scale * z < need, W = c.width, H = c.height, fh = Math.min(H * .8, W * .45), fw = fh * 262 / 243;
     $('#cam-box').setAttribute('viewBox', `0 0 ${W} ${H}`);
     $('#cam-box').innerHTML = `<rect x="${(W - fw) / 2}" y="${(H - fh) / 2}" width="${fw}" height="${fh}" rx="14" vector-effect="non-scaling-stroke"/>` + (show ? `<polygon points="${show.quad.join(' ')}" class="${next ? (far ? 'far' : '') : 'got'}" vector-effect="non-scaling-stroke"/>` : '');
-    if (!next) { target = -1; looks = []; if (show) say(camOnly === null ? `Got ${spaced(show.set)}. Hold up the next set.` : `That's ${spaced(show.set)}. Hold up ${spaced(camOnly)}.`); continue; }
+    if (!next) { target = -1; looks = []; if (show) say(camOnly === null ? `You already have ${spaced(show.set)}. Hold up the next set.` : `That's ${spaced(show.set)}. Hold up ${spaced(camOnly)}.`); continue; }
     if (far) { say('Too far away. Move it closer until it fills the dashed frame.'); looks = []; continue; }
     if (next.fit < .35) { say('Hold it flat and still.'); continue; }
     if (next.set !== target) { target = next.set; looks = []; }
@@ -158,16 +169,15 @@ async function watch(mine) {
     if (looks.length < 5) continue;
     const grade = l => l.found + l.fit * 3 - l.dark * 3, best = looks.reduce((a, b) => grade(b) > grade(a) ? b : a); looks = [];
     if (!best.found) { say(`I can see ${spaced(target)}, but the boxes look empty. Try more light or a darker pen.`); await wait(1500); continue; }
-    if (camOnly !== null) { review({ id: target, r: best }); continue; }
-    store(target, best); camRead.push(target);
-    $(`#cam-got [data-got="${target}"]`)?.remove();
-    $('#cam-got').insertAdjacentHTML('afterbegin', `<div data-got="${target}"><div class="peek">${peek(target)}</div><button class="link" data-again="${target}">Retake</button></div>`);
-    say(`Got ${spaced(target)}${best.found < best.total ? ` (${best.found} of ${best.total} boxes)` : ''}. Hold up the next set.`);
+    review({ id: target, r: best });
   }
 }
-$('#cam-got').onclick = e => { const id = e.target.dataset.again; if (id === undefined) return; camRead = camRead.filter(i => i !== +id); e.target.parentNode.remove(); say(`Hold up ${spaced(+id)} again.`); };
-$('#cam-again').onclick = () => { review(null); say(`Hold ${spaced(camOnly)} close, so it fills the dashed frame.`); };
-$('#cam-keep').onclick = () => { store(pending.id, pending.r); camRead = [pending.id]; $('#camera').close(); };
+$('#cam-again').onclick = () => { const id = pending.id; review(null); say(`Hold ${spaced(id)} close, so it fills the dashed frame.`); };
+$('#cam-keep').onclick = () => {
+  const { id, r } = pending; store(id, r); camRead.push(id); if (camOnly !== null) return $('#camera').close();
+  $('#cam-got').insertAdjacentHTML('afterbegin', `<div><div class="peek">${peek(id)}</div></div>`); review(null);
+  const left = SETS.findIndex((_, i) => !gotSet(i)); say(left < 0 ? 'That\'s every set. Click Done.' : `Kept. Hold up the next set, like ${spaced(left)}.`);
+};
 $('#cam-pics').onchange = e => { const f = [...e.target.files], only = camOnly; e.target.value = ''; if (f.length) { $('#camera').close(); openPhotos(f, only); } };
 $('#camera').addEventListener('close', () => { stream?.getTracks().forEach(t => t.stop()); stream = null; pending = null; $('#video').srcObject = null; if (camRead.length) finishRead(camRead); });
 $('#snap').onclick = () => {
@@ -217,22 +227,26 @@ $('#corner-go').onclick = () => {
 };
 
 // ---- Checking and redrawing letters ----
-const trio = ch => `<div class="trio"><b>${esc(ch)}</b>${[0, 1, 2].map(v => {
+const trio = (ch, bad) => `<div class="trio"><b>${esc(ch)}</b>${[0, 1, 2].map(v => {
   const g = glyphs[ch]?.[v];
-  return `<button data-edit="${esc(ch)}" data-v="${v}" class="${g ? '' : 'none'}" aria-label="${esc(ch)}, version ${v + 1}${g ? '' : ', empty'}">${g ? `<svg viewBox="${g.w / 2 - 600} -880 1200 1320"><path transform="scale(1 -1)" d="${Reader.path(g)}"/></svg>` : ''}</button>`;
+  return `<button data-edit="${esc(ch)}" data-v="${v}" class="${g ? '' : 'none'} ${bad.has(ch + v) ? 'off' : ''}" aria-label="${esc(ch)}, version ${v + 1}${g ? '' : ', empty'}">${g ? pic(g) : ''}</button>`;
 }).join('')}</div>`;
-function drawGrid() {
-  $('#grid').innerHTML = SHEETS.map((s, g) => `<h2>${s.name}</h2>` + (setsOf(g).some(gotSet) ? setsOf(g).map(id => `<div class="setrow">${SETS[id].chars.split('').map(trio).join('')}<button class="btn line" data-retake="${id}" aria-label="${gotSet(id) ? 'Retake' : 'Scan'} ${esc(spaced(id))}">${gotSet(id) ? 'Retake' : 'Scan'}</button></div>`).join('') : `<p class="fine">You haven't scanned these yet. Go back a step to add them, or skip them for now.</p>`)).join('');
+function drawGrid(bad = Quality.rough(glyphs)) {
+  $('#grid').innerHTML = SETS.map((s, id) => gotSet(id) ? `<div class="setrow">${s.chars.split('').map(c => trio(c, bad)).join('')}<button class="btn line" data-retake="${id}" aria-label="Retake ${esc(spaced(id))}">Retake</button></div>` : '').join('');
 }
-$('#grid').addEventListener('click', e => { const id = e.target.dataset.retake; if (id !== undefined) openCamera(+id); });
+$('#allLetters').ontoggle = () => { if ($('#allLetters').open) drawGrid(); };
+$('[data-s="3"]').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const { retake, fine, edit, v } = b.dataset;
+  if (retake !== undefined) openCamera(+retake);
+  if (fine !== undefined) { glyphs[fine][v].ok = 1; keep(); drawSheets(); }
+  if (edit !== undefined) startDraw(edit, +v);
+});
 const pad = $('#pad'), ctx = pad.getContext('2d'); let editing, pen = null, inked = false;
 const clearPad = () => { ctx.clearRect(0, 0, 640, 640); inked = false; };
-$('#grid').addEventListener('click', e => {
-  const b = e.target.closest('[data-edit]'); if (!b) return;
-  editing = { ch: b.dataset.edit, v: +b.dataset.v };
-  $('#draw-title').textContent = `Draw ${editing.ch}, version ${editing.v + 1}`;
-  $('#draw-remove').hidden = !glyphs[editing.ch]?.[editing.v]; clearPad(); $('#draw').showModal();
-});
+function startDraw(ch, v) {
+  editing = { ch, v }; $('#draw-title').textContent = `Draw ${ch}, version ${v + 1}`;
+  $('#draw-remove').hidden = !glyphs[ch]?.[v]; clearPad(); $('#draw').showModal();
+}
 const at = e => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 640, (e.clientY - r.top) / r.height * 640]; };
 pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); pen = at(e); inked = true; ctx.beginPath(); ctx.arc(...pen, 11, 0, 7); ctx.fill(); });
 pad.addEventListener('pointermove', e => {
@@ -244,9 +258,9 @@ $('#draw-clear').onclick = clearPad;
 $('#draw-save').onclick = () => {
   if (!inked) return toast('Draw the letter first.');
   const g = Reader.readDrawing(pad, 440, 2); if (!g) return;
-  (glyphs[editing.ch] ||= [null, null, null])[editing.v] = g; $('#draw').close(); keep(); drawGrid(); drawSheets();
+  (glyphs[editing.ch] ||= [null, null, null])[editing.v] = { ...g, ok: 1 }; $('#draw').close(); keep(); drawSheets();
 };
-$('#draw-remove').onclick = () => { glyphs[editing.ch][editing.v] = null; $('#draw').close(); keep(); drawGrid(); drawSheets(); };
+$('#draw-remove').onclick = () => { glyphs[editing.ch][editing.v] = null; $('#draw').close(); keep(); drawSheets(); };
 $('#erase').onclick = () => { if (!confirm('Delete all your letters from this browser? You would need to add your pictures again.')) return; glyphs = {}; keep(); drawSheets(); location.hash = '#make/1'; };
 
 // ---- The font ----
@@ -268,9 +282,11 @@ function fontSet() {
 }
 function drawDefs() {
   shapes = new Map(); let o = '', n = 0;
-  for (const [ch, list] of fontSet()) shapes.set(ch, list.map(g => { o += `<path id="g${n}" d="${Reader.path(g)}"/>`; return { id: n++, w: g.w }; }));
-  $('#defs defs').innerHTML = o; fontChanged = false;
+  for (const [ch, list] of fontSet()) shapes.set(ch, list.map(g => { o += `<path id="g${n}" d="${Reader.path(g)}"/>`; return { id: n++, w: g.w, shape: g }; }));
+  $('#defs defs').innerHTML = o; fontChanged = false; pulls.clear();
 }
+const pulls = new Map(); // remembered pair spacing
+function pull(a, b) { const k = a.id * 1000 + b.id; let v = pulls.get(k); if (v === undefined) pulls.set(k, v = Quality.kern(a.shape, b.shape)); return v; }
 const SPACE = 270;
 $('#download').onclick = () => {
   const file = new Blob([FontFile.build(fontSet(), 'My Handwriting', SPACE)], { type: 'font/ttf' }), a = document.createElement('a');
@@ -279,26 +295,25 @@ $('#download').onclick = () => {
 };
 
 
-// ---- Getting around: #home, #make/1 to #make/5, #papers ----
-const NEXT = { 1: 'Next', 2: 'I\'ve written them', 3: 'Check my letters', 4: 'Finish my font' };
+// ---- Getting around: #home, #make/1 to #make/4, #papers ----
+const NEXT = { 1: 'Next', 2: 'I\'ve written them', 3: 'Finish my font' };
 function route() {
   let [id, n] = location.hash.slice(1).split('/');
   if (!['home', 'make', 'papers'].includes(id)) id = 'home';
   if (id === 'papers' && !any()) { toast('Make your font first, then you can write papers with it.'); return location.replace('#make/' + Math.min(step, 3)); }
   if (id === 'make') {
-    step = +n || step; if (step > 3 && !any()) step = 3;
+    step = Math.min(4, +n || step); if (step > 3 && !any()) step = 3;
     save('step', step);
     $$('.step').forEach(s => s.hidden = +s.dataset.s !== step);
     $$('.prog button').forEach(b => { const i = +b.dataset.step; b.className = i < step ? 'past' : ''; b.disabled = i > 3 && !any(); i === step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'); });
-    $('#back').style.visibility = step === 1 ? 'hidden' : ''; $('#next').hidden = step === 5; $('#next').textContent = NEXT[step] || '';
+    $('#back').style.visibility = step === 1 ? 'hidden' : ''; $('#next').hidden = step === 4; $('#next').textContent = NEXT[step] || '';
     drawSheets(); $('#next').disabled = step === 3 && !any();
-    if (step === 4) drawGrid();
-    if (step === 5) { drawDefs(); $('#proof').innerHTML = inkLine('This is my handwriting.', 'Hello, hello, hello'); }
+    if (step === 4) { drawDefs(); $('#proof').innerHTML = inkLine('This is my handwriting.', 'Hello, hello, hello'); }
   }
   $$('.view').forEach(v => v.hidden = v.id !== id);
   $$('[data-nav]').forEach(a => a.dataset.nav === id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   document.body.dataset.view = id;
-  if (id === 'home') { const has = any(); $('#home-go').textContent = has ? 'Write a paper' : 'Make my font'; $('#home-go').href = has ? '#papers' : '#make'; $('#home-papers').textContent = 'Edit my font'; $('#home-papers').href = '#make/4'; $('#home-papers').hidden = !has; }
+  if (id === 'home') { const has = any(); $('#home-go').textContent = has ? 'Write a paper' : 'Make my font'; $('#home-go').href = has ? '#papers' : '#make'; $('#home-papers').textContent = 'Edit my font'; $('#home-papers').href = '#make/3'; $('#home-papers').hidden = !has; }
   if (id === 'papers') openEditor();
   scrollTo(0, 0);
 }

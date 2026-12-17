@@ -466,5 +466,5 @@ const Reader = (() => {
     return s;
   }
 
-  return { PAGE, SET, SETS, MARKS, MARK, BITS, SHEETS, CELL, SAMPLE, BASE, XH, CAP, SITS, code, cellBox, normalize, findSets, readSet, readPlain, readDrawing, clean, path };
+  return { PAGE, SET, SETS, MARKS, MARK, BITS, SHEETS, CELL, SAMPLE, BASE, XH, CAP, SITS, code, cellBox, normalize, findSets, readSet, readPlain, readDrawing, clean, path, EXTRA, LOOPS };
 })();

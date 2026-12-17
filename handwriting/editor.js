@@ -1,5 +1,5 @@
 // The paper editor. Letters are drawn straight onto the page; a hidden text box handles typing, undo and the clipboard.
-const DEFAULTS = { paper: 'college', space: '1', page: 'letter', ink: '#1d2b6b', size: 21, pen: 10, mess: 3 };
+const DEFAULTS = { paper: 'college', space: '1', page: 'letter', ink: '#1d2b6b', size: 21, pen: 10, mess: 3, spell: '1' };
 const ALIGN = { '⁣': 'c', '⁤': 'r' }, MARK_FOR = { c: '⁣', r: '⁤' }; // invisible marks at the start of a paragraph
 const isMark = c => c in ALIGN, plain = t => t.replace(/[⁣⁤]/g, '');
 const ta = $('#ta'), pagesEl = $('#pages');
@@ -122,7 +122,7 @@ function layout(text) {
       for (; i < para.length && !/\s/.test(para[i]) && !isMark(para[i]); i++) {
         const ch = SAME[para[i]] || para[i], list = shapes.get(ch), g = list?.[vers[at + i]];
         if (!g) missing.add(ch);
-        const cw = g ? g.w * k : SPACE * k; word.push({ i: at + i, x: w, w: cw, g }); w += cw;
+        const cw = g ? g.w * k : SPACE * k, before = word[word.length - 1]?.g; if (g && before) w += pull(before, g) * k; word.push({ i: at + i, x: w, w: cw, g }); w += cw;
       }
       if (x + w > width && line.items.some(t => t.g)) { end(word[0].i); line = { a: word[0].i, items: [] }; x = 0; }
       let base = x;
@@ -155,9 +155,9 @@ function draw() {
   while (pagesEl.children.length > now.length) pagesEl.lastChild.remove();
   now.forEach((s, i) => {
     let el = pagesEl.children[i];
-    if (!el) { el = document.createElement('div'); el.className = 'page'; el.innerHTML = '<div class="ink"></div><svg class="marks"></svg>'; pagesEl.append(el); svgs[i] = ''; }
+    if (!el) { el = document.createElement('div'); el.className = 'page'; el.innerHTML = '<div class="ink"></div><svg class="spell"></svg><svg class="marks"></svg>'; pagesEl.append(el); svgs[i] = ''; }
     if (svgs[i] !== s) el.firstChild.innerHTML = s;
-    el.lastChild.setAttribute('viewBox', `0 0 ${lay.W} ${lay.H}`);
+    el.lastChild.setAttribute('viewBox', `0 0 ${lay.W} ${lay.H}`); el.children[1].setAttribute('viewBox', `0 0 ${lay.W} ${lay.H}`);
   });
   svgs = now; pagesEl.classList.toggle('empty', !plain(ta.value));
   const m = $('#missing'), list = [...lay.missing]; m.hidden = !list.length;
@@ -171,7 +171,7 @@ let anchor = 0, focusAt = 0, goalX = null, lastKey = '';
 const readSel = () => { const back = ta.selectionDirection === 'backward'; anchor = back ? ta.selectionEnd : ta.selectionStart; focusAt = back ? ta.selectionStart : ta.selectionEnd; };
 const setSel = (a, f) => { ta.setSelectionRange(Math.min(a, f), Math.max(a, f), f < a ? 'backward' : 'forward'); syncCaret(); };
 function syncCaret(reveal) {
-  if (!lay) return;
+  if (!lay) return; underline();
   const was = focusAt; readSel();
   if (anchor === focusAt && isMark(ta.value[focusAt])) { // never rest in front of an invisible mark
     const to = was === focusAt + 1 && lastKey === 'ArrowLeft' && focusAt > 0 ? focusAt - 1 : focusAt + 1;
@@ -207,14 +207,14 @@ const span = (i, d) => {
 };
 pagesEl.addEventListener('mousedown', e => {
   if (e.button) return; e.preventDefault(); ta.focus({ preventScroll: true }); goalX = null; lastKey = '';
-  const i = hit(e), d = Math.min(3, e.detail || 1);
+  const i = hit(e), d = Math.min(3, e.detail || 1); typing = false; hideFix();
   if (e.shiftKey) { readSel(); drag = { d: 1, a: anchor, b: anchor }; setSel(anchor, i); } else { const [a, b] = span(i, d); drag = { d, a, b }; setSel(a, b); }
 });
 addEventListener('mousemove', e => { if (!drag || !(e.buttons & 1)) return; const [a, b] = span(hit(e), drag.d); a < drag.a ? setSel(drag.b, a) : setSel(drag.a, b); });
 addEventListener('mouseup', () => drag = null);
 
 ta.addEventListener('keydown', e => {
-  lastKey = e.key; const cmd = e.metaKey || e.ctrlKey, go = i => { e.preventDefault(); readSel(); setSel(e.shiftKey ? anchor : i, i); syncCaret(true); };
+  lastKey = e.key; if (/^(Arrow|Home|End|Page|Escape)/.test(e.key)) { typing = false; hideFix(); } const cmd = e.metaKey || e.ctrlKey, go = i => { e.preventDefault(); readSel(); setSel(e.shiftKey ? anchor : i, i); syncCaret(true); };
   if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !cmd && !e.altKey) {
     readSel(); const n = lineOf(focusAt), l = lay.lines[n], to = lay.lines[n + (e.key === 'ArrowUp' ? -1 : 1)], x = goalX ?? xOf(l, focusAt);
     go(to ? inLine(to, x) : e.key === 'ArrowUp' ? 0 : ta.value.length); goalX = x; return;
@@ -228,7 +228,7 @@ ta.addEventListener('keydown', e => {
   requestAnimationFrame(() => syncCaret(true));
 });
 const put = t => { if (!document.execCommand(t ? 'insertText' : 'delete', false, t)) { ta.setRangeText(t, ta.selectionStart, ta.selectionEnd, 'end'); changed(); } };
-function changed() { cur.text = ta.value; cur.at = Date.now(); draw(); syncCaret(true); keepSoon(); clearTimeout(changed.t); changed.t = setTimeout(listPapers, 400); }
+function changed() { typing = true; hideFix(); cur.text = ta.value; cur.at = Date.now(); draw(); syncCaret(true); keepSoon(); clearTimeout(changed.t); changed.t = setTimeout(listPapers, 400); }
 ta.addEventListener('input', changed);
 document.addEventListener('selectionchange', () => { if (document.activeElement === ta && !drag && (ta.selectionStart !== Math.min(anchor, focusAt) || ta.selectionEnd !== Math.max(anchor, focusAt))) syncCaret(); });
 for (const ev of ['copy', 'cut']) ta.addEventListener(ev, e => { const t = ta.value.slice(ta.selectionStart, ta.selectionEnd); if (!t) return; e.preventDefault(); e.clipboardData.setData('text/plain', plain(t)); if (ev === 'cut') put(''); });
@@ -250,7 +250,110 @@ addEventListener('beforeprint', () => {
   if (!ready) $('#printout').innerHTML = $('#papers').hidden ? sheetPages(picked()).join('') : svgs.join('');
   ready = false;
 });
-function openEditor() { $('#papers').hidden = false; show(cur, innerWidth > 800); }
+function openEditor() { $('#papers').hidden = false; loadWords(); backedUp(); show(cur, innerWidth > 800); }
+
+// ---- Spell check: a word list that comes with the page, so nothing you write is sent anywhere ----
+let rank = null, typing = false, wrong = []; // rank: word -> how common it is, 0 is most common
+let okWords = new Set(load('okwords', []));
+async function loadWords() {
+  if (rank) return; rank = new Map();
+  try { const t = await (await fetch('words.txt?v=6')).text(); t.split('\n').forEach((l, i) => l.split(' ').forEach(w => rank.set(w, i))); underline(); } catch { rank = null; }
+}
+const bare = w => w.replace(/\u2019/g, '\'').toLowerCase();
+const isWord = w => rank.has(w) || okWords.has(w) || (w.endsWith('\'s') && (rank.has(w.slice(0, -2)) || okWords.has(w.slice(0, -2)))) || (w.endsWith('s\'') && rank.has(w.slice(0, -1)));
+function near1(w) { const A = 'abcdefghijklmnopqrstuvwxyz\'', out = []; for (let i = 0; i <= w.length; i++) { const a = w.slice(0, i), b = w.slice(i); if (b) out.push(a + b.slice(1)); if (b.length > 1) out.push(a + b[1] + b[0] + b.slice(2)); for (const c of A) { if (b) out.push(a + c + b.slice(1)); out.push(a + c + b); } } return out; }
+const tips = new Map();
+function suggest(word) {
+  const w = bare(word); if (tips.has(w)) return tips.get(w);
+  const found = new Map(), swap = [...w].sort().join(''), add = (s, far) => { if (s !== w && rank.has(s) && !found.has(s)) found.set(s, far * 4 + rank.get(s) + (s[0] === w[0] ? 0 : 2.5) + (s.length === 1 ? 5 : 0) - (s.length === w.length && [...s].sort().join('') === swap ? 1.2 : 0) - (s.replace(/(.)\1/g, '$1') === w.replace(/(.)\1/g, '$1') ? 3 : 0)); };
+  const one = near1(w); one.forEach(s => add(s, 1));
+  for (const s of one) if (s.replace('\'', '') === w && rank.has(s)) found.set(s, -1); // a forgotten apostrophe
+  const two = { alot: 'a lot', aswell: 'as well', infact: 'in fact', atleast: 'at least', eachother: 'each other', noone: 'no one', incase: 'in case' }[w]; if (two) found.set(two, -2);
+  for (let i = 1; i < w.length; i++) { const a = w.slice(0, i), b = w.slice(i); if (!found.has(a + ' ' + b) && rank.get(a) <= 1 && rank.get(b) <= 1 && (a.length > 1 || 'ai'.includes(a)) && (b.length > 1 || 'ai'.includes(b))) found.set(a + ' ' + b, 4.5); }
+  if (found.size < 3 && w.length > 3 && w.length < 15) for (const s of new Set(one)) near1(s).forEach(t => add(t, 2));
+  const out = [...found].sort((a, b) => a[1] - b[1]).slice(0, 4).map(x => x[0]); tips.set(w, out); return out;
+}
+function findWrong(text) {
+  const out = [];
+  for (const m of text.matchAll(/[\p{L}\p{N}]+(?:['\u2019][\p{L}]+)*['\u2019]?/gu)) {
+    let w = m[0]; if (!/^[A-Za-z'\u2019]+$/.test(w)) continue;
+    let lw = bare(w); if (lw.endsWith('\'') && !lw.endsWith('s\'')) { w = w.slice(0, -1); lw = lw.slice(0, -1); }
+    if (lw.length < 2 || isWord(lw) || isWord(lw.replace(/'$/, '')) || (w.length > 1 && w === w.toUpperCase())) continue;
+    if (/^[A-Z]/.test(w)) { const before = text.slice(0, m.index).trimEnd(); if (before && !/[.!?\n\u2063\u2064]["')\u201d]?$/.test(before) && !/\n[\s"'\u2063\u2064]*$/.test(text.slice(0, m.index))) continue; if (!near1(lw).some(s => rank.get(s) < 4)) continue; } // probably a name
+    out.push({ a: m.index, b: m.index + w.length, w });
+  }
+  return out;
+}
+let checkedText = null;
+function underline() {
+  if (!lay) return; const on = opts.spell !== '0' && rank?.size;
+  if (!on) wrong = []; else if (checkedText !== ta.value) wrong = findWrong(ta.value); checkedText = on ? ta.value : null;
+  const show = wrong.filter(q => !(typing && ta.selectionStart === q.b)), out = Array(lay.count).fill('');
+  for (const q of show) { const l = lay.lines[lineOf(q.a)], end = l.items.find(t => t.i === Math.min(q.b, l.b) - 1); if (end) { const x0 = l.left + l.items.find(t => t.i === q.a).x, x1 = l.left + end.x + end.w; let d = `M${x0.toFixed(1)} ${(l.y + 3).toFixed(1)}`; for (let x = x0, k = 0; x < x1; x += 2.5, k++) d += `l2.5 ${k % 2 ? 2 : -2}`; out[l.page] += `<path d="${d}"/>`; } }
+  [...pagesEl.children].forEach((el, i) => { if (el.children[1].dataset.d !== out[i]) { el.children[1].innerHTML = out[i] || ''; el.children[1].dataset.d = out[i] || ''; } });
+  $('#spell').hidden = !show.length; $('#spell').textContent = `Check spelling (${show.length})`;
+}
+const hideFix = () => $('#fix').hidden = true;
+function showFix(q) {
+  const l = lay.lines[lineOf(q.a)], r = pagesEl.children[l.page].getBoundingClientRect(), z = r.width / lay.W, box = ta.parentNode.getBoundingClientRect(), f = $('#fix'), list = suggest(q.w);
+  f.innerHTML = (list.length ? list.map(() => '<button class="tip"></button>').join('') : '<p>No suggestions</p>') + '<button class="keepword">Keep it as it is</button>';
+  f.querySelectorAll('.tip').forEach((b, i) => { const t = /^[A-Z]/.test(q.w) || /^i'/.test(list[i]) ? list[i][0].toUpperCase() + list[i].slice(1) : list[i]; b.textContent = t; b.onclick = () => { hideFix(); ta.focus({ preventScroll: true }); ta.setSelectionRange(q.a, q.b); put(t); typing = false; syncCaret(); }; });
+  f.querySelector('.keepword').onclick = () => { okWords.add(bare(q.w)); save('okwords', [...okWords]); checkedText = null; hideFix(); underline(); ta.focus({ preventScroll: true }); };
+  f.hidden = false; f.style.left = Math.max(8, Math.min(box.width - f.offsetWidth - 8, r.left - box.left + xOf(l, q.a) * z)) + 'px'; f.style.top = r.top - box.top + (l.y + lay.size * .5) * z + 'px';
+}
+pagesEl.addEventListener('click', e => { if (e.detail !== 1 || ta.selectionStart !== ta.selectionEnd) return; const i = ta.selectionStart, q = wrong.find(q => i >= q.a && i <= q.b); if (q) showFix(q); });
+$('#spell').onclick = () => { typing = false; const i = ta.selectionStart, q = wrong.find(q => q.a > i) || wrong[0]; if (!q) return; ta.focus({ preventScroll: true }); setSel(q.a, q.a); syncCaret(true); showFix(q); };
+document.addEventListener('mousedown', e => { if (!e.target.closest('#fix, #pages, #spell')) hideFix(); });
+
+// ---- Heading ----
+$('#heading').onclick = () => {
+  const h = load('heading', {}); for (const k of ['name', 'teacher', 'class']) $('#h-' + k).value = h[k] || '';
+  $('#h-date').value = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }); $('#h-side').value = h.side === 'r' ? 'r' : 'l';
+  const has = cur.head && ta.value.startsWith(cur.head); $('#h-add').textContent = has ? 'Update heading' : 'Add heading'; $('#h-remove').hidden = !has; $('#headbox').showModal();
+};
+function setHeading(text) {
+  const old = cur.head && ta.value.startsWith(cur.head) ? cur.head.length : 0, stay = Math.max(0, ta.selectionStart - old);
+  $('#headbox').close(); ta.focus({ preventScroll: true }); cur.head = text; ta.setSelectionRange(0, old); if (old || text) put(text); typing = false; setSel(text.length + stay, text.length + stay); keepPapers(); scrollTo(0, 0);
+}
+$('#headform').onsubmit = e => {
+  e.preventDefault(); const v = k => $('#h-' + k).value.trim(), side = v('side'); save('heading', { name: v('name'), teacher: v('teacher'), class: v('class'), side });
+  const lines = ['name', 'teacher', 'class', 'date'].map(v).filter(Boolean); if (!lines.length) return $('#headbox').close();
+  setHeading(lines.map(t => (side === 'r' ? MARK_FOR.r : '') + t).join('\n') + '\n');
+};
+$('#h-remove').onclick = () => setHeading('');
+
+// ---- Backup: one file with the font and every paper ----
+function backedUp() { const t = load('backup', 0); $('#backed').textContent = t ? `Last backup ${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Not backed up yet'; }
+function saveBackup() {
+  keepPapers(); const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'handwritten', version: 1, glyphs, papers, okWords: [...okWords], heading: load('heading', {}) })], { type: 'application/json' }));
+  a.download = `Handwritten backup ${day}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); save('backup', Date.now()); backedUp(); toast('Backup saved to your downloads. Keep it somewhere safe, like Google Drive.');
+}
+// Only take what we recognise from a file, so a damaged or tampered one can't break the page.
+function readBackup(d) {
+  if (d?.app !== 'handwritten' || typeof d.glyphs !== 'object') throw 0;
+  const num = n => Number.isFinite(n) && Math.abs(n) < 20000, font = {};
+  for (const ch of ALL) if (Array.isArray(d.glyphs[ch])) font[ch] = [0, 1, 2].map(v => { const g = d.glyphs[ch][v]; return g && num(g.w) && Array.isArray(g.c) && g.c.length && g.c.every(c => Array.isArray(c) && c.length >= 6 && c.length % 2 === 0 && c.every(num)) ? { w: g.w, c: g.c, ...(g.ok ? { ok: 1 } : {}) } : null; });
+  const list = (Array.isArray(d.papers) ? d.papers : []).filter(p => p && typeof p.text === 'string').map(p => {
+    const o = {}; for (const k in DEFAULTS) { const el = $('#o-' + k), v = String(p.opts?.[k] ?? DEFAULTS[k]); o[k] = el.options ? ([...el.options].some(x => x.value === v) ? v : DEFAULTS[k]) : num(+v) ? Math.max(+el.min, Math.min(+el.max, +v)) : DEFAULTS[k]; }
+    return { id: /^[a-z0-9]{1,40}$/.test(p.id) ? p.id : uid(), title: String(p.title ?? 'Untitled').slice(0, 80), text: p.text, at: num(p.at / 1e9) ? p.at : Date.now(), opts: o, ...(typeof p.head === 'string' ? { head: p.head } : {}) };
+  });
+  const s = x => typeof x === 'string' ? x.slice(0, 80) : '', h = d.heading || {};
+  return { font, list, words: (Array.isArray(d.okWords) ? d.okWords : []).filter(w => typeof w === 'string').slice(0, 5000), heading: { name: s(h.name), teacher: s(h.teacher), class: s(h.class), side: h.side === 'r' ? 'r' : 'l' } };
+}
+async function openBackup(e) {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; let b;
+  try { b = readBackup(JSON.parse(await f.text())); } catch { return toast('That isn\'t a Handwritten backup. Look for a file named Handwritten backup in your downloads.'); }
+  const letters = Object.values(b.font).flat().filter(Boolean).length;
+  if (letters && (!any() || JSON.stringify(b.font) === JSON.stringify(glyphs) || confirm('Replace the font in this browser with the one in the backup? Your papers here will be kept.'))) { glyphs = b.font; keep(); }
+  if (papers.length === 1 && !plain(papers[0].text).trim() && b.list.length) papers = [];
+  for (const p of b.list) { const i = papers.findIndex(q => q.id === p.id); if (i < 0) papers.push(p); else if (p.at > papers[i].at) papers[i] = p; }
+  if (!papers.length) papers = [{ id: uid(), title: 'My first paper', text: '', opts: { ...DEFAULTS }, at: Date.now() }];
+  b.words.forEach(w => okWords.add(w)); save('okwords', [...okWords]); if (!load('heading', null)) save('heading', b.heading);
+  cur = papers.find(p => p.id === cur.id) || [...papers].sort((a, b) => b.at - a.at)[0]; opts = cur.opts; keepPapers(); checkedText = null;
+  toast(`Backup opened: ${b.list.length} paper${b.list.length === 1 ? '' : 's'}${letters ? ' and your font' : ''}.`); location.hash === '#papers' ? route() : location.hash = any() ? '#papers' : '#make/3';
+}
+$$('[data-backup]').forEach(b => b.onclick = saveBackup); $$('[data-restore]').forEach(i => i.onchange = openBackup);
 
 // ---- Google Docs: it can't load personal fonts, so the writing goes over as a picture ----
 function pagePicture(p, withPaper) {
@@ -284,8 +387,8 @@ $('#toDocs').onclick = () => { location.hash = '#papers'; toast('Write your pape
 function inkLine(...texts) {
   const turn = {}; let wide = 0, o = '';
   texts.forEach((text, n) => {
-    let x = 0; const y = n * 1300; o += `<path d="M-9999 ${y}H99999" stroke="#b5d0ea" stroke-width="8"/>`;
-    for (const c of text) { const v = shapes.get(c); if (!v) { x += c === ' ' ? SPACE : 0; continue; } const g = v[turn[c] = ((turn[c] ?? -1) + 1) % v.length]; o += `<use href="#g${g.id}" transform="translate(${x} ${y}) scale(1 -1)"/>`; x += g.w; }
+    let x = 0, was = null; const y = n * 1300; o += `<path d="M-9999 ${y}H99999" stroke="#b5d0ea" stroke-width="8"/>`;
+    for (const c of text) { const v = shapes.get(c); if (!v) { x += c === ' ' ? SPACE : 0; was = null; continue; } const g = v[turn[c] = ((turn[c] ?? -1) + 1) % v.length]; if (was) x += pull(was, g); was = g; o += `<use href="#g${g.id}" transform="translate(${x} ${y}) scale(1 -1)"/>`; x += g.w; }
     wide = Math.max(wide, x);
   });
   return `<svg viewBox="-20 -860 ${wide + 40} ${texts.length * 1300}" role="img" aria-label="${texts.join(' ')}" fill="#1d2b6b">${o}</svg>`;

@@ -126,3 +126,18 @@ dialog { border: 0; border-radius: 16px; padding: 1.5rem; max-width: min(94vw, 9
 }
 #camera .row { margin-top: 1rem; }
 #gd ol { padding-left: 1.3rem; margin: 1rem 0; } #gd li { margin: 1rem 0; } #gd-pages { margin: .6rem 0; } #gd-pages p { margin: 0; } #gd .did { background: var(--ok); } .gdl { display: flex; align-items: center; gap: .5rem; }
+
+/* Rough letters */
+button.tile { border: 0; cursor: pointer; } button.tile:hover { outline: 2px solid var(--blue); } .tile.off { background: #fff6d9; box-shadow: inset 0 0 0 2px #e0a800; }
+#after { margin-top: 2.5rem; padding: 1.4rem 1.5rem; border: 1.5px solid var(--line); border-radius: 14px; } #after h2 { font-size: 1.4rem; } #after > .fine { margin: .2rem 0 0; } #count { margin: 2rem 0 -1.4rem; }
+#doubt { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: .8rem 1.5rem; margin-top: 1rem; max-height: 440px; overflow: auto; } #doubt:empty { display: none; }
+.bad { display: flex; gap: .9rem; align-items: center; } .badpic { flex: 0 0 76px; height: 84px; background: #fff6d9; border-radius: 10px; } .badpic svg { width: 100%; height: 100%; fill: #1d2b6b; }
+.bad b { font-size: 1.15rem; } .bad span { color: var(--soft); font-size: .92rem; } .bad p { margin: 0; font-size: .95rem; } .bad .link { margin-right: .8rem; font-size: .92rem; }
+#after details { margin-top: 1.2rem; max-width: none; color: inherit; } #cam-review .off, .trio button.off { background-color: #ffeeb3; }
+/* Papers extras */
+.backup { margin-top: auto; padding-top: 1.2rem; display: grid; gap: .5rem; } .backup p { margin: 0; font-size: .88rem; color: var(--soft); }
+.restore { color: #c3cae9; cursor: pointer; } .restore span { color: #fff; text-decoration: underline; text-underline-offset: 3px; } .pitch .restore { flex-basis: 100%; }
+.spell { position: absolute; inset: 0; pointer-events: none; } .spell path { fill: none; stroke: #d92e2e; stroke-width: 1; }
+#fix { position: absolute; z-index: 1; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 40px -12px #10163a66; padding: .4rem; min-width: 170px; } #fix button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: .45rem .7rem; } #fix button:hover, #fix button:focus-visible { background: #e8ecfb; } #fix .tip { font-weight: 650; } #fix .keepword { color: var(--soft); border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; margin-top: .25rem; } #fix p { margin: .4rem .7rem; color: var(--soft); }
+#headform { display: grid; gap: .8rem; width: min(360px, 78vw); } #headform label { display: grid; gap: .2rem; } #headform input { min-height: 42px; padding: .35rem .6rem; border: 1.5px solid #b9c3da; border-radius: 8px; } #headform .row { margin-top: .4rem; }
+@media (max-width: 860px) { .backup { flex-basis: 100%; margin-top: 0; grid-template-columns: 1fr 1fr; } .backup p, .backup b { grid-column: 1 / -1; } .tools .set .btn, .tools select { min-height: 44px; } }
