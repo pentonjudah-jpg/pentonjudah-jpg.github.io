@@ -147,3 +147,4 @@ button.tile { border: 0; cursor: pointer; } button.tile:hover { outline: 2px sol
 .choose svg { width: min(220px, 100%); height: 96px; fill: #1d2b6b; display: block; } .choose b { font-size: 1.35rem; margin-top: .5rem; } .choose button > span:last-child { color: var(--soft); }
 #which { margin: 0 0 1rem; color: var(--soft); min-height: 1.5em; } .callout { background: #eef1fd; border-radius: 12px; padding: .9rem 1.1rem; max-width: 62ch; margin: 1.4rem 0 0; }
 [data-view=make]:has([data-s="0"]:not([hidden])) .bar { display: none; }
+.pitch strong { display: block; color: #fff; font-size: clamp(1.5rem, 2.6vw, 2rem); line-height: 1.2; letter-spacing: -.02em; font-weight: 700; margin-bottom: .6rem; } .pitch p { max-width: 52ch; }
