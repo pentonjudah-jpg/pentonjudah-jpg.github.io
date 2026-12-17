@@ -37,8 +37,8 @@ h2 { font-size: 1.25rem; line-height: 1.25; font-weight: 650; letter-spacing: -.
 .hero { background: var(--ink); color: #fff; padding: clamp(1.5rem, 5vh, 3.5rem) var(--pad) clamp(2.5rem, 7vh, 5rem); overflow: hidden; }
 .hero h1 { font-size: clamp(1.7rem, 3.6vw, 2.9rem); font-weight: 600; }
 .word { display: block; width: min(100%, 1180px); max-height: 56vh; margin: clamp(.5rem, 2vh, 1.5rem) 0 clamp(1rem, 4vh, 2.5rem); overflow: visible; }
-.word path { fill: #fff; stroke: #fff; stroke-width: 9; stroke-linejoin: round; animation: write .3s cubic-bezier(.4, 0, .6, 1) backwards; animation-delay: calc(.15s + var(--i) * .16s); }
-@keyframes write { from { clip-path: inset(-5% 105% -5% -5%); } to { clip-path: inset(-5%); } }
+.word path { fill: none; stroke: #fff; stroke-width: 50; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 2; animation: write .3s cubic-bezier(.4, 0, .4, 1) backwards; animation-delay: calc(.2s + var(--i) * .24s); }
+@keyframes write { from { stroke-dashoffset: 1.1; } to { stroke-dashoffset: 0; } }
 .pitch { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.5rem 3rem; }
 .pitch p { max-width: 46ch; margin: 0; font-size: 1.2rem; color: #d3d9f2; }
 .trip { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(1.5rem, 4vw, 4rem); padding: clamp(2.5rem, 7vh, 5rem) var(--pad); }
@@ -148,11 +148,11 @@ button.tile { border: 0; cursor: pointer; } button.tile:hover { outline: 2px sol
 #which { margin: 0 0 1rem; color: var(--soft); min-height: 1.5em; } .callout { background: #eef1fd; border-radius: 12px; padding: .9rem 1.1rem; max-width: 62ch; margin: 1.4rem 0 0; }
 [data-view=make]:has([data-s="0"]:not([hidden])) .bar { display: none; }
 .pitch strong { display: block; color: #fff; font-size: clamp(1.5rem, 2.6vw, 2rem); line-height: 1.2; letter-spacing: -.02em; font-weight: 700; margin-bottom: .6rem; } .pitch p { max-width: 52ch; }
-.hero h1 { font-size: clamp(1.9rem, 4.6vw, 3.6rem); } .hero .word { width: 100%; height: min(max(46vh, 190px), 430px, 37vw); max-height: none; margin: clamp(.2rem, 1vh, .8rem) 0 clamp(1rem, 3vh, 2rem); } .word path { animation-duration: .4s; animation-delay: calc(.2s + var(--i) * .3s); }
+.hero h1 { font-size: clamp(1.9rem, 4.6vw, 3.6rem); } .hero .word { width: 100%; height: min(max(46vh, 190px), 430px, 37vw); max-height: none; margin: clamp(.2rem, 1vh, .8rem) 0 clamp(1rem, 3vh, 2rem); }
 
 /* Home page, in real handwriting */
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.hero .word { height: min(max(42vh, 180px), 400px, 40vw); margin: clamp(.6rem, 2vh, 1.4rem) 0 clamp(1.2rem, 4vh, 2.4rem); } .word path { stroke-width: 16; }
+.hero .word { height: min(max(42vh, 180px), 400px, 40vw); margin: clamp(.6rem, 2vh, 1.4rem) 0 clamp(1.2rem, 4vh, 2.4rem); }
 .pitch .hand { max-width: 720px; flex: 1 1 480px; --h: clamp(29px, 2.9vw, 37px); } .hand strong, .hand > span:last-child { display: flex; flex-wrap: wrap; gap: 0 calc(var(--h) * .36); margin: 0; }
 .hand strong { --h: clamp(37px, 4.1vw, 54px); margin-bottom: .35rem; } .hand svg { height: var(--h); width: calc(var(--h) * var(--w)); overflow: visible; fill: #e6eafb; stroke: #e6eafb; stroke-width: 3; stroke-linejoin: round; } .hand strong svg { fill: #fff; stroke: #fff; stroke-width: 4; }
 /* Spacing fixer */
