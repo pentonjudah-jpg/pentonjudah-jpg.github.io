@@ -16,7 +16,8 @@ const Reader = (() => {
   ];
   const SETS = SHEETS.flatMap((s, g) => s.chars.match(/.{1,3}/g).map(chars => ({ group: g, chars })));
   const cellBox = (row, v) => ({ x: CELL.x + v * CELL.w, y: CELL.y + row * (CELL.h + CELL.gap) });
-  const code = id => [1, 0, ...[16, 8, 4, 2, 1].map(b => id & b ? 1 : 0), ...[4, 2, 1].map(b => (id * 3 + 5) % 8 & b ? 1 : 0)];
+  // The black squares above a set: which set it is, and whether the sheet is for cursive.
+  const code = (id, cursive) => [1, 0, ...[16, 8, 4, 2, 1].map(b => id & b ? 1 : 0), ...[4, 2, 1].map(b => ((id * 3 + 5) % 8 ^ (cursive ? 6 : 0)) & b ? 1 : 0)];
 
   // Where each character normally sits: [bottom, top] in font units.
   const SITS = {};
@@ -24,6 +25,11 @@ const Reader = (() => {
   sits('acemnorsuvwxz', 0, 400); sits('bdfhkl', 0, 700); sits('t', 0, 560); sits('i', 0, 580); sits('j', -220, 580); sits('gpqy', -230, 400);
   sits(SHEETS[1].chars + '!?&/$%', 0, 700); sits('0123456789', 0, 650); sits('.', 0, 70); sits(',', -90, 70); sits('\'"', 480, 690);
   sits('()', -100, 720); sits('-', 200, 250); sits(':', 0, 330); sits(';', -90, 330); sits('+', 100, 420); sits('=', 140, 330); sits('Q', -60, 700);
+
+  let script = false; // reading cursive? Those sheets have smaller guides, to leave room for loops above and below.
+  const geo = () => script ? { base: 35, xh: 15, units: 400 / 15 } : { base: BASE, xh: XH, units: UNITS };
+  const DIPS = { f: -230, z: -230 }, sitsAt = ch => script && ch in DIPS ? [DIPS[ch], SITS[ch][1]] : SITS[ch];
+  const CLOSED = 'adegoqOQD09', loopsFor = ch => script && /[a-zA-Z]/.test(ch) && !CLOSED.includes(ch) ? [0] : LOOPS[ch] || [0];
 
   // ---- Photo to even-lit greyscale, 0 = black ink, 1 = paper ----
   function normalize(canvas, redOnly) { // the red guide line vanishes when only red light is read
@@ -169,7 +175,7 @@ const Reader = (() => {
       }
       const lo = Math.min(...v), hi = Math.max(...v); if (hi - lo < .35) continue;
       const bits = v.map(x => x < (lo + hi) / 2 ? 1 : 0), id = bits.slice(2, 7).reduce((t, b) => t * 2 + b, 0);
-      if (id < SETS.length && code(id).every((b, i) => b === bits[i])) { const fit = boxFit(img, f, SETS[id].chars.length); if (fit > .3) return { quad: q, set: id, fit }; }
+      if (id < SETS.length) for (const cursive of [false, true]) if (code(id, cursive).every((b, i) => b === bits[i])) { const fit = boxFit(img, f, SETS[id].chars.length); if (fit > .3) return { quad: q, set: id, fit, cursive }; }
     }
     return null;
   }
@@ -314,7 +320,7 @@ const Reader = (() => {
         for (let i = 0; i < f.length; i++) if (d[i] < R + 4) { f[i] = Math.min(f[i], Math.max(0, t + (d[i] - R) * .13)); if (d[i] <= R) m[i] = 1; }
       }
     }
-    const [want, hi, lo] = LOOPS[ch] || [0];
+    const [want, hi, lo] = loopsFor(ch);
     if (want) { // a loop that just misses closing: add only the patch that closes it
       const top = P, tall = H - 2 * P, least = sw * sw * .5; let have = loops(m, W, H, least).length;
       for (let R = 1; R <= sw * .9 && have < want; R++) {
@@ -397,20 +403,28 @@ const Reader = (() => {
     for (const c of cells) for (let y = c.y0; y < c.y1; y++) for (let x = c.x0; x < c.x1; x++) clean.d[y * page.W + x] = page.d[y * page.W + x];
     const { t, dark } = inkLevel(clean, cells.map(c => [c.x0, c.y0, c.x1, c.y1]));
     if (dark > .84) return none;
-    for (const c of cells) for (const h of [BASE, BASE - XH]) dropLine(clean, c.x0, c.x1, Math.round((c.top + h) * S), t);
+    // Scrub off any of the black box edge that leaked in, even where a letter touches it. Strokes that really cross the edge run deeper and stay.
+    for (const c of cells) {
+      const D = Math.round(2.4 * S), W = clean.W, d = clean.d, strip = (start, along, inward, len) => {
+        const deep = []; for (let k = 0; k < len; k++) { let n = 0; const i = start + along * k; while (n <= D && (d[i + inward * n] < t || (n < 3 && d[i + inward * (n + 1)] < t))) n++; deep.push(n); }
+        for (let k = 0; k < len;) { if (!deep[k]) { k++; continue; } let e = k; while (e < len && deep[e]) e++; if (e - k > 5 * S || Math.max(...deep.slice(k, e)) <= D) for (let q = k; q < e; q++) if (deep[q] <= D) for (let n = 0; n <= deep[q] + 1; n++) d[start + along * q + inward * n] = 1; k = e; }
+      };
+      strip(c.y0 * W + c.x0, 1, W, c.x1 - c.x0); strip((c.y1 - 1) * W + c.x0, 1, -W, c.x1 - c.x0); strip(c.y0 * W + c.x0, W, 1, c.y1 - c.y0); strip(c.y0 * W + c.x1 - 1, W, -1, c.y1 - c.y0);
+    }
+    for (const c of cells) for (const h of [geo().base, geo().base - geo().xh]) dropLine(clean, c.x0, c.x1, Math.round((c.top + h) * S), t);
     const { lab, list } = blobs(clean, t), letters = [];
     for (const c of cells) {
       const mine = list.filter(p => p.cx >= c.x0 && p.cx < c.x1 && p.cy >= c.y0 && p.cy < c.y1 && p.n >= 14
         // leftover slivers of the box edge
         && !((p.x0 <= c.x0 + 1 || p.x1 >= c.x1 - 2) && p.w < 3 * S) && !((p.y0 <= c.y0 + 1 || p.y1 >= c.y1 - 2) && p.h < 3 * S && p.w > 4 * S));
       if (!mine.length) continue;
-      letters.push({ ch: chars[c.r], v: c.v, parts: tidy(clean, lab, mine, chars[c.r]), base: (c.top + BASE) * S });
+      letters.push({ ch: chars[c.r], v: c.v, parts: tidy(clean, lab, mine, chars[c.r]), base: (c.top + geo().base) * S });
     }
     if (!letters.length) return none;
     // Written too high or too low? Line each letter's three versions up with where that letter belongs.
-    const off = l => bottom(l) - l.base, firm = letters.filter(l => SITS[l.ch][0] === 0), all = firm.length ? median(firm.map(off)) : 0;
-    for (const ch of chars) { const trio = letters.filter(l => l.ch === ch), o = SITS[ch][0] === 0 && trio.length ? median(trio.map(off)) : all; trio.forEach(l => l.base += o); }
-    return { glyphs: finish(clean, lab, t, letters, UNITS / S), found: letters.length, total, dark };
+    const off = l => bottom(l) - l.base, firm = letters.filter(l => sitsAt(l.ch)[0] === 0), all = firm.length ? median(firm.map(off)) : 0;
+    for (const ch of chars) { const trio = letters.filter(l => l.ch === ch), o = sitsAt(ch)[0] === 0 && trio.length ? median(trio.map(off)) : all; trio.forEach(l => l.base += o); }
+    return { glyphs: finish(clean, lab, t, letters, geo().units / S), found: letters.length, total, dark };
   }
 
   // ---- Plain paper: one letter per row, three across ----
@@ -439,8 +453,8 @@ const Reader = (() => {
     const big = Math.max(...ok.map(p => p.n)), parts = ok.filter(p => p.n > big * .015), letters = [];
     split1d(parts, chars.length, 'y0', 'y1').forEach((row, r) => { if (row.length) split1d(row, 3, 'x0', 'x1').forEach((ps, v) => { if (ps.length) letters.push({ ch: chars[r], v, parts: tidy(page, lab, ps, chars[r]), r }); }); });
     const tall = letters.filter(l => SITS[l.ch][1] - SITS[l.ch][0] >= 320), use = tall.length ? tall : letters;
-    const k = median(use.map(l => (SITS[l.ch][1] - SITS[l.ch][0]) / (bottom(l) - topOf(l))));
-    for (let r = 0; r < chars.length; r++) { const row = letters.filter(l => l.r === r); if (row.length) { const b = median(row.map(bottom)) + SITS[chars[r]][0] / k; row.forEach(l => l.base = b); } }
+    const k = median(use.map(l => (sitsAt(l.ch)[1] - sitsAt(l.ch)[0]) / (bottom(l) - topOf(l))));
+    for (let r = 0; r < chars.length; r++) { const row = letters.filter(l => l.r === r); if (row.length) { const b = median(row.map(bottom)) + sitsAt(chars[r])[0] / k; row.forEach(l => l.base = b); } }
     return { glyphs: finish(page, lab, t, letters, k), found: letters.length, total: chars.length * 3 };
   }
 
@@ -454,6 +468,8 @@ const Reader = (() => {
     return toGlyph(trace(f, W, H, .5, 5), baseY, k);
   }
 
+  const outline = (f, W, H, t, step) => { blur(f, W, H); return trace(f, W, H, t, step); };
+
   // Smooth closed curve through the midpoints of the control points.
   function path(glyph) {
     let s = '';
@@ -466,5 +482,5 @@ const Reader = (() => {
     return s;
   }
 
-  return { PAGE, SET, SETS, MARKS, MARK, BITS, SHEETS, CELL, SAMPLE, BASE, XH, CAP, SITS, code, cellBox, normalize, findSets, readSet, readPlain, readDrawing, clean, path, EXTRA, LOOPS };
+  return { PAGE, SET, SETS, MARKS, MARK, BITS, SHEETS, CELL, SAMPLE, BASE, XH, CAP, SITS, code, cellBox, normalize, findSets, readSet, readPlain, readDrawing, clean, path, outline, EXTRA, LOOPS, set script(v) { script = v; }, get geo() { return geo(); } };
 })();

@@ -7,7 +7,7 @@
 <meta name="description" content="Turn your handwriting into a font, write papers with it, and print them.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2310163a'/%3E%3Cpath d='M9 6C8 14 8 20 8 26M8 18c4-5 9-6 10-2 1 3-1 6 2 8 2 1 4 0 5-2' fill='none' stroke='%23ffd24a' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header class="top">
@@ -33,7 +33,17 @@
 </main>
 
 <main id="make" class="view" hidden>
-  <ol class="prog" aria-label="Steps"><li><button data-step="1">Print</button></li><li><button data-step="2">Write</button></li><li><button data-step="3">Scan and check</button></li><li><button data-step="4">Done</button></li></ol>
+  <p id="which"></p>
+  <ol class="prog" aria-label="Steps"><li><button data-step="0">Style</button></li><li><button data-step="1">Print</button></li><li><button data-step="2">Write</button></li><li><button data-step="3">Scan and check</button></li><li><button data-step="4">Done</button></li></ol>
+
+  <section class="step" data-s="0" hidden>
+    <h1>Will you write in print or cursive?</h1>
+    <p class="lead">Your sheets and the way letters fit together will match. You can make the other one later.</p>
+    <div class="choose">
+      <button data-choose="print"><svg viewBox="0 0 240 90" aria-hidden="true"><text x="120" y="62" text-anchor="middle" font-size="62" font-family="PatrickHand,'Comic Sans MS',cursive">hello</text></svg><b>Print</b><span>Separate letters</span></button>
+      <button data-choose="cursive"><span id="say-cursive"></span><b>Cursive</b><span>Letters that join together</span></button>
+    </div>
+  </section>
 
   <section class="step" data-s="1" hidden>
     <h1 data-for="plain">Get some plain paper</h1>
@@ -64,11 +74,12 @@
       <p class="lead">Copy the gray example into the three boxes next to it. Sit every letter on the red line.</p>
       <svg id="example" viewBox="-1 18 280 110" role="img" aria-label="A letter g sitting on the red line is just right. Above the line is too high and below it is too low."></svg>
       <ul class="tips"><li>Use a black or dark blue pen. Felt tip works best, and red won't show up.</li><li>Don't touch the black edges of the box.</li><li>Write the way you normally do. Small differences make it look real.</li></ul>
+      <p class="callout" data-style-for="cursive">For cursive, start each small letter with a short line coming in from the left, and finish with one going out to the right, like the examples. The site trims those lines and uses them to join your letters.</p>
     </div>
     <div data-for="plain">
       <p class="lead">Write three letters at a time, like this. Each letter goes three times across, then the next letter goes below it.</p>
       <svg id="plainpic" viewBox="0 0 300 230" role="img" aria-label="Three rows: a a a, b b b, c c c"></svg>
-      <ul class="tips"><li>Use a dark pen on blank white paper.</li><li>Leave a finger's width between letters, and don't join them up.</li></ul>
+      <ul class="tips"><li>Use a dark pen on blank white paper.</li><li data-style-for="cursive">Give each small letter a short line coming in and one going out.</li><li>Leave a finger's width between letters, and don't join them up.</li></ul>
     </div>
   </section>
 
@@ -93,7 +104,7 @@
     <div id="proof"></div>
     <div class="row"><button class="btn blue big" id="firstPaper">Write a paper</button><button class="btn line" id="toDocs">Use it in Google Docs</button><button class="btn line" id="download">Download font for Word or Pages</button><button class="btn line" data-backup>Save backup</button></div>
     <details><summary>How to install the downloaded font</summary>
-      <p>Open the downloaded file and choose Install. It shows up in your font list as My Handwriting. Pages and TextEdit usually rotate your three versions automatically. In Word, open Format, Font, Advanced and turn on contextual alternates. Some apps only show your first version of each letter. The file doesn't work in Google Docs, which doesn't let people add their own fonts. Use the Google Docs button instead.</p></details>
+      <p>Open the downloaded file and choose Install. It shows up in your font list as <span id="fname">My Handwriting</span>. Pages and TextEdit usually rotate your three versions automatically. In Word, open Format, Font, Advanced and turn on contextual alternates. Some apps only show your first version of each letter. The file doesn't work in Google Docs, which doesn't let people add their own fonts. Use the Google Docs button instead.</p></details>
   </section>
 
   <footer class="bar"><button class="btn line" id="back">Back</button><button class="btn blue" id="next">Next</button></footer>
@@ -110,6 +121,7 @@
     <div class="tools">
       <input id="title" aria-label="Paper name" maxlength="80" spellcheck="false">
       <div class="set">
+        <label>Writing <select id="o-style"><option value="print">Print</option><option value="cursive">Cursive</option></select></label>
         <label>Paper <select id="o-paper"><option value="college">College ruled</option><option value="wide">Wide ruled</option><option value="plain">Blank</option></select></label>
         <label>Ink <select id="o-ink"><option value="#1d2b6b">Blue</option><option value="#1b1b1f">Black</option><option value="#55565c">Pencil</option><option value="#a3202c">Red</option></select></label>
         <div class="seg" role="group" aria-label="Alignment"><button data-align="" aria-label="Align left"><svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h9M3 15h12"/></svg></button><button data-align="c" aria-label="Center"><svg viewBox="0 0 20 20"><path d="M3 5h14M6 10h8M4 15h12"/></svg></button><button data-align="r" aria-label="Align right"><svg viewBox="0 0 20 20"><path d="M3 5h14M8 10h9M5 15h12"/></svg></button></div>
@@ -186,10 +198,13 @@
 <div id="toast" role="status"></div>
 <svg id="defs" aria-hidden="true"><defs></defs></svg>
 <div id="printout" aria-hidden="true"></div>
-<script src="reader.js?v=6"></script>
-<script src="quality.js?v=6"></script>
-<script src="font.js?v=6"></script>
-<script src="app.js?v=6"></script>
-<script src="editor.js?v=6"></script>
+<script src="reader.js?v=7"></script>
+<script src="refs.js?v=7"></script>
+<script src="examples.js?v=7"></script>
+<script src="quality.js?v=7"></script>
+<script src="cursive.js?v=7"></script>
+<script src="font.js?v=7"></script>
+<script src="app.js?v=7"></script>
+<script src="editor.js?v=7"></script>
 </body>
 </html>

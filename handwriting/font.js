@@ -80,7 +80,7 @@ const FontFile = (() => {
   }
 
   // variants: Map(character -> [glyph, ...])
-  function build(variants, family, spaceWidth) {
+  function build(variants, family, spaceWidth, flows = () => false) { // flows(a, b): these two are joined, so leave their spacing alone
     const glyphs = [{ w: 500, c: [] }, { w: spaceWidth, c: [] }], cmap = new Map([[32, 1], [160, 1]]), sets = [];
     for (const [ch, list] of variants) {
       cmap.set(ch.codePointAt(0), glyphs.length);
@@ -108,7 +108,7 @@ const FontFile = (() => {
     for (const [id, s] of names) { nm.u16(3, 1, 0x409, id, s.length * 2, st.n); for (const c of s.split('')) st.u16(c.charCodeAt(0)); }
     const date = Math.floor(Date.now() / 1000) + 2082844800;
     const T = {
-      'GPOS': gpos(sets, (a, b) => Math.max(...sets[a].flatMap(i => sets[b].map(j => Quality.kern(glyphs[i], glyphs[j])))), N),
+      'GPOS': gpos(sets, (a, b) => flows(a, b) ? 0 : Math.max(...sets[a].flatMap(i => sets[b].map(j => Quality.kern(glyphs[i], glyphs[j])))), N),
       'GSUB': gsub(sets, N),
       'OS/2': B().u16(4, Math.round(maxW / 2), 400, 5, 0, 650, 600, 0, 75, 650, 600, 0, 350, 50, 300, 0).u8(3, 0, 0, 0, 0, 0, 0, 0, 0, 0).u32(3, 0, 0, 0).str('HAND').u16(64, codes[0], codes[codes.length - 1], ASC, -DESC, 0, Math.max(ASC, box[3]), Math.max(DESC, -box[1])).u32(1, 0).u16(400, 690, 0, 32, LOOKBACK + 1),
       'cmap': B().u16(0, 2, 0, 3).u32(20).u16(3, 1).u32(20).add(sub),

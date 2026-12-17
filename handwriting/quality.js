@@ -25,28 +25,34 @@ const Quality = (() => {
     }
     return best;
   }
-  // Compare each letter with your other versions of it. Returns a Map of "a1" -> reason.
+  // ---- Is it recognizable? Each letter is held up against the same letter in 19 other handwritings. ----
+  const library = {}, own = new WeakMap();
+  function samples(ch) {
+    if (library[ch]) return library[ch];
+    const a = atob(REFS[ch] || ''), out = [];
+    for (let r = 0; r < a.length / 72; r++) { const pic = new Float32Array(N * N); for (let i = 0; i < 72; i++) { const b = a.charCodeAt(r * 72 + i); for (let k = 0; k < 8; k++) pic[i * 8 + k] = b >> (7 - k) & 1; } out.push({ pic }); }
+    return library[ch] = out;
+  }
+  const unlike = (l, ch) => samples(ch).reduce((m, r) => Math.min(m, apart(l, r)), 1);
+  const TWINS = ['oO0QaD', 'il1I|/!()t', 'sS5', 'zZ2', 'cC(eG6', 'uUvVyY', 'wWm', 'xXkK', 'pPr', '9gqy', 'bh6', 'nhrM', 'jJ', 'fFtT7', 'B8', 'mM', 'aed', 'YV4', 'AR', 'LlC', 'EF', '$Ss', 'Zz'];
+  const twins = (a, b) => a.toLowerCase() === b.toLowerCase() || TWINS.some(t => t.includes(a) && t.includes(b));
+  function strange(g, ch) { // true only when it really can't be read as this letter
+    let r = own.get(g); if (r && r.ch === ch) return r.bad;
+    const l = look(g), d = unlike(l, ch); let bad = d > .44;
+    if (!bad && d > .31) for (const o in Reader.SITS) if (!twins(o, ch) && Reader.SITS[o][1] - Reader.SITS[o][0] > 250 && unlike(l, o) < d - .13) { bad = true; break; } // clearly reads as something else
+    own.set(g, { ch, bad }); return bad;
+  }
+  // Returns a Map of "a1" -> reason, for unrecognizable letters only. Gaps, wobbles and size are nobody's business.
   function rough(glyphs) {
-    const out = new Map(), all = Object.values(glyphs).flat().filter(Boolean).map(look); if (!all.length) return out;
-    const pen = median(all.map(l => l.pen)), big = all.filter(l => l.h > 250), tall = median((big.length ? big : all).map(l => l.h));
+    const out = new Map();
     for (const ch in glyphs) {
-      const trio = [0, 1, 2].map(v => glyphs[ch][v] ? { v, g: glyphs[ch][v], l: look(glyphs[ch][v]) } : { v });
-      const have = trio.filter(t => t.g), parts = 1 + (Reader.EXTRA[ch]?.[0] || 0), want = Reader.LOOPS[ch]?.[0] || 0, size = Reader.SITS[ch][1] - Reader.SITS[ch][0];
-      const d = {}; have.forEach((a, i) => have.slice(i + 1).forEach(b => d[a.v + '' + b.v] = apart(a.l, b.l)));
-      const between = (a, b) => d[Math.min(a, b) + '' + Math.max(a, b)];
-      for (const t of trio) {
-        const flag = why => { if (!out.has(ch + t.v)) out.set(ch + t.v, why); };
-        if (!t.g) { if (have.length) flag('Missing'); continue; }
-        if (t.g.ok) continue; // you said it's fine, or drew it yourself
-        const others = have.filter(o => o !== t), l = t.l;
-        if (l.pieces > parts && (!others.length || others.some(o => o.l.pieces <= parts))) flag('Broken up');
-        if (l.pieces < parts && others.some(o => o.l.pieces >= parts)) flag('A piece is missing');
-        if (l.loops < want) flag('A loop is open or filled in');
-        if (size > 250 && (l.h < tall * .4 || l.h > tall * 2.6)) flag('Wrong size');
-        if (size > 250 && others.length) { const m = median(others.map(o => o.l.h)); if (l.h < m * .68 || l.h > m * 1.5) flag('Much bigger or smaller than your others'); }
-        if (size > 250 && (l.pen < pen * .5 || l.pen > pen * 1.9)) flag('Ink too thin or too thick');
-        if (size > 250 && others.length === 2) { const [a, b] = others.map(o => between(t.v, o.v)), c = between(others[0].v, others[1].v); if ((Math.min(a, b) > .3 && c < Math.min(a, b) * .8) || (Math.min(a, b, c) > .34)) flag('Doesn\'t match your others'); }
-      }
+      if (!Reader.SITS[ch] || Reader.SITS[ch][1] - Reader.SITS[ch][0] <= 250) continue;
+      glyphs[ch].forEach((g, v) => {
+        if (!g || g.ok || !strange(g, ch)) return;
+        const kin = glyphs[ch].filter(o => o && o !== g); // all three alike: that's just how you write it
+        if (kin.length === 2 && kin.every(o => apart(look(g), look(o)) < .2)) return;
+        out.set(ch + v, `Doesn't look like ${/[A-Za-z]/.test(ch) ? (/[aefhilmnorsxAEFHILMNORSX]/.test(ch) ? 'an ' : 'a ') : ''}${ch}`);
+      });
     }
     return out;
   }
@@ -66,5 +72,7 @@ const Quality = (() => {
     const pull = gap === Infinity ? 45 : (gap - NORMAL) * .85;
     return pull < 10 ? 0 : -Math.round(Math.min(pull, Math.min(p.w, q.w) * .4));
   }
-  return { rough, kern, look, apart };
+  // Smallest space between two letters set side by side, over the heights that pass `ok`.
+  function room(a, b, ok) { const p = side(a), q = side(b); let gap = 1e4; for (let k = 0; k < BANDS; k++) if (ok(LOW + k * BAND, LOW + (k + 1) * BAND)) gap = Math.min(gap, p.r[k] + q.l[k]); return gap; }
+  return { rough, kern, look, apart, room, strange };
 })();

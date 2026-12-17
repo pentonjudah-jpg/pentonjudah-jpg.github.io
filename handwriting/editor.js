@@ -1,5 +1,5 @@
 // The paper editor. Letters are drawn straight onto the page; a hidden text box handles typing, undo and the clipboard.
-const DEFAULTS = { paper: 'college', space: '1', page: 'letter', ink: '#1d2b6b', size: 21, pen: 10, mess: 3, spell: '1' };
+const DEFAULTS = { paper: 'college', space: '1', page: 'letter', ink: '#1d2b6b', size: 21, pen: 10, mess: 3, spell: '1', style: 'print' };
 const ALIGN = { '⁣': 'c', '⁤': 'r' }, MARK_FOR = { c: '⁣', r: '⁤' }; // invisible marks at the start of a paragraph
 const isMark = c => c in ALIGN, plain = t => t.replace(/[⁣⁤]/g, '');
 const ta = $('#ta'), pagesEl = $('#pages');
@@ -22,7 +22,7 @@ function listPapers() {
   [...papers].sort((a, b) => b.at - a.at).forEach((p, i) => { const el = $$('#list .pick1')[i]; el.children[0].textContent = p.title || 'Untitled'; el.children[1].textContent = plain(p.text).trim().slice(0, 40) || 'Empty'; });
 }
 function show(p, focus = true) {
-  cur = p; opts = cur.opts = { ...DEFAULTS, ...cur.opts };
+  cur = p; opts = cur.opts = { ...DEFAULTS, ...cur.opts }; if (!has(opts.style)) opts.style = has('print') ? 'print' : 'cursive'; $('#o-style').parentNode.hidden = !(has('print') && has('cursive'));
   $('#title').value = cur.title; for (const k in DEFAULTS) $('#o-' + k).value = opts[k];
   ta.value = cur.text; known = null; ta.setSelectionRange(ta.value.length, ta.value.length);
   draw(); listPapers(); keepPapers(); if (focus) ta.focus({ preventScroll: true }); syncCaret();
@@ -118,12 +118,9 @@ function layout(text) {
     while (i < para.length) {
       const c = para[i];
       if (isMark(c) || /\s/.test(c)) { const w = isMark(c) ? 0 : c === '\t' ? 36 : SPACE * k * (1 + rand(seeds[at + i]) * .03 * mess); line.items.push({ i: at + i, x, w }); x += w; i++; continue; }
-      const word = []; let w = 0;
-      for (; i < para.length && !/\s/.test(para[i]) && !isMark(para[i]); i++) {
-        const ch = SAME[para[i]] || para[i], list = shapes.get(ch), g = list?.[vers[at + i]];
-        if (!g) missing.add(ch);
-        const cw = g ? g.w * k : SPACE * k, before = word[word.length - 1]?.g; if (g && before) w += pull(before, g) * k; word.push({ i: at + i, x: w, w: cw, g }); w += cw;
-      }
+      const word = [], shapesIn = [], from = i; let w = 0;
+      for (; i < para.length && !/\s/.test(para[i]) && !isMark(para[i]); i++) { const ch = SAME[para[i]] || para[i], g = shapes.get(ch)?.[vers[at + i]]; if (!g) missing.add(ch); shapesIn.push(g || null); }
+      compose(shapesIn).forEach((t, n, all) => { word.push({ i: at + from + n, x: t.x * k, w: (n === all.length - 1 && t.g ? t.g.w : t.w) * k, g: t.g, join: t.join }); }); { const l = word[word.length - 1]; w = l.x + l.w; }
       if (x + w > width && line.items.some(t => t.g)) { end(word[0].i); line = { a: word[0].i, items: [] }; x = 0; }
       let base = x;
       for (const t of word) {
@@ -135,7 +132,13 @@ function layout(text) {
   }
   return { lines, W, H, per, size, k, mess, ruled, rule, head, foot, pitch, missing, count: Math.floor((lines.length - 1) / per) + 1 };
 }
-const glyphUse = (t, x, y, k, mess, size) => { const s = seeds[t.i]; return `<use href="#g${t.g.id}" transform="translate(${x.toFixed(2)} ${(y + rand(s * 3 + 1) * mess * size * .0045).toFixed(2)}) rotate(${(rand(s * 7 + 2) * mess * .35).toFixed(2)}) scale(${k} ${-k})"/>`; };
+// Where a letter lands: a touch of natural wobble, gentler in cursive so the joins stay smooth.
+const place = (t, x, y, mess, size) => { const s = seeds[t.i], calm = opts.style === 'cursive' ? .55 : 1; return { x, y: y + rand(s * 3 + 1) * mess * size * .0045 * calm, r: rand(s * 7 + 2) * mess * .35 * calm }; };
+const glyphUse = (t, at, k) => `<use href="#g${t.g.id}" transform="translate(${at.x.toFixed(2)} ${at.y.toFixed(2)}) rotate(${at.r.toFixed(2)}) scale(${k} ${-k})"/>`;
+function joinPath(j, a, b, k) { // the line between two letters, following wherever each one landed
+  const spin = (at, p) => { const r = at.r * Math.PI / 180, x = p[0] * k, y = -p[1] * k; return [at.x + x * Math.cos(r) - y * Math.sin(r), at.y + x * Math.sin(r) + y * Math.cos(r)]; }, [p, q, r, s] = j.curve, back = v => [v[0] - j.D, v[1]];
+  const pt = v => v[0].toFixed(2) + ' ' + v[1].toFixed(2); return `<path d="M${pt(spin(a, p))}C${pt(spin(a, q))} ${pt(spin(b, back(r)))} ${pt(spin(b, back(s)))}" fill="none" stroke-width="${((j.pen + +opts.pen) * k).toFixed(2)}" stroke-linecap="round"/>`;
+}
 let svgs = [];
 function paint() {
   const { W, H, ruled, rule, head, foot, size, k, mess, count } = lay, byPage = Array.from({ length: count }, () => []);
@@ -144,12 +147,12 @@ function paint() {
     let o = '';
     if (ruled) { for (let y = head + rule; y < H - foot + 1; y += rule) o += `<path d="M0 ${y.toFixed(2)}H${W}" stroke="#b5d0ea" stroke-width=".7"/>`; o += `<path d="M86 0V${H}" stroke="#eba3b0" stroke-width=".8"/>`; }
     o += `<g fill="${opts.ink}" stroke="${opts.ink}" stroke-width="${opts.pen}" stroke-linejoin="round">`;
-    for (const [l, n] of ls) { const tilt = rand(n + 5) * mess * .00035; for (const t of l.items) if (t.g) o += glyphUse(t, l.left + t.x, l.y + t.x * tilt, k, mess, size); }
+    for (const [l, n] of ls) { const tilt = rand(n + 5) * mess * .00035; const spots = l.items.map(t => t.g && place(t, l.left + t.x, l.y + t.x * tilt, mess, size)); l.items.forEach((t, n) => { if (!t.g) return; o += glyphUse(t, spots[n], k); if (t.join && spots[n + 1]) o += joinPath(t.join, spots[n], spots[n + 1], k); }); }
     return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Page ${p + 1}">${o}</g></svg>`;
   });
 }
 function draw() {
-  if (fontChanged) drawDefs();
+  if (fontChanged || shown !== opts.style) drawDefs(opts.style);
   remember(ta.value); lay = layout(ta.value);
   const now = paint();
   while (pagesEl.children.length > now.length) pagesEl.lastChild.remove();
@@ -326,26 +329,27 @@ $('#h-remove').onclick = () => setHeading('');
 function backedUp() { const t = load('backup', 0); $('#backed').textContent = t ? `Last backup ${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Not backed up yet'; }
 function saveBackup() {
   keepPapers(); const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'handwritten', version: 1, glyphs, papers, okWords: [...okWords], heading: load('heading', {}) })], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'handwritten', version: 1, glyphs: fonts.print, cursive: fonts.cursive, papers, okWords: [...okWords], heading: load('heading', {}) })], { type: 'application/json' }));
   a.download = `Handwritten backup ${day}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); save('backup', Date.now()); backedUp(); toast('Backup saved to your downloads. Keep it somewhere safe, like Google Drive.');
 }
 // Only take what we recognise from a file, so a damaged or tampered one can't break the page.
 function readBackup(d) {
   if (d?.app !== 'handwritten' || typeof d.glyphs !== 'object') throw 0;
-  const num = n => Number.isFinite(n) && Math.abs(n) < 20000, font = {};
-  for (const ch of ALL) if (Array.isArray(d.glyphs[ch])) font[ch] = [0, 1, 2].map(v => { const g = d.glyphs[ch][v]; return g && num(g.w) && Array.isArray(g.c) && g.c.length && g.c.every(c => Array.isArray(c) && c.length >= 6 && c.length % 2 === 0 && c.every(num)) ? { w: g.w, c: g.c, ...(g.ok ? { ok: 1 } : {}) } : null; });
+  const num = n => Number.isFinite(n) && Math.abs(n) < 20000, read = from => { const font = {};
+  for (const ch of ALL) if (Array.isArray(from?.[ch])) font[ch] = [0, 1, 2].map(v => { const g = from[ch][v]; return g && num(g.w) && Array.isArray(g.c) && g.c.length && g.c.every(c => Array.isArray(c) && c.length >= 6 && c.length % 2 === 0 && c.every(num)) ? { w: g.w, c: g.c, ...(g.ok ? { ok: 1 } : {}) } : null; }); return font; }, font = read(d.glyphs), cursive = read(d.cursive);
   const list = (Array.isArray(d.papers) ? d.papers : []).filter(p => p && typeof p.text === 'string').map(p => {
     const o = {}; for (const k in DEFAULTS) { const el = $('#o-' + k), v = String(p.opts?.[k] ?? DEFAULTS[k]); o[k] = el.options ? ([...el.options].some(x => x.value === v) ? v : DEFAULTS[k]) : num(+v) ? Math.max(+el.min, Math.min(+el.max, +v)) : DEFAULTS[k]; }
     return { id: /^[a-z0-9]{1,40}$/.test(p.id) ? p.id : uid(), title: String(p.title ?? 'Untitled').slice(0, 80), text: p.text, at: num(p.at / 1e9) ? p.at : Date.now(), opts: o, ...(typeof p.head === 'string' ? { head: p.head } : {}) };
   });
   const s = x => typeof x === 'string' ? x.slice(0, 80) : '', h = d.heading || {};
-  return { font, list, words: (Array.isArray(d.okWords) ? d.okWords : []).filter(w => typeof w === 'string').slice(0, 5000), heading: { name: s(h.name), teacher: s(h.teacher), class: s(h.class), side: h.side === 'r' ? 'r' : 'l' } };
+  return { font, cursive, list, words: (Array.isArray(d.okWords) ? d.okWords : []).filter(w => typeof w === 'string').slice(0, 5000), heading: { name: s(h.name), teacher: s(h.teacher), class: s(h.class), side: h.side === 'r' ? 'r' : 'l' } };
 }
 async function openBackup(e) {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return; let b;
   try { b = readBackup(JSON.parse(await f.text())); } catch { return toast('That isn\'t a Handwritten backup. Look for a file named Handwritten backup in your downloads.'); }
-  const letters = Object.values(b.font).flat().filter(Boolean).length;
-  if (letters && (!any() || JSON.stringify(b.font) === JSON.stringify(glyphs) || confirm('Replace the font in this browser with the one in the backup? Your papers here will be kept.'))) { glyphs = b.font; keep(); }
+  const full = f => Object.values(f).flat().filter(Boolean).length, letters = full(b.font) + full(b.cursive);
+  for (const [k, f] of [['print', b.font], ['cursive', b.cursive]]) if (full(f) && (!has(k) || JSON.stringify(f) === JSON.stringify(fonts[k]) || confirm(`Replace the ${k} font in this browser with the one in the backup? Your papers here will be kept.`))) { fonts[k] = f; save(KEY[k], f); fontChanged = true; }
+  if (!style || !has(style)) { style = has('print') ? 'print' : has('cursive') ? 'cursive' : style; if (style) save('picked', style); } if (style) setStyle(style);
   if (papers.length === 1 && !plain(papers[0].text).trim() && b.list.length) papers = [];
   for (const p of b.list) { const i = papers.findIndex(q => q.id === p.id); if (i < 0) papers.push(p); else if (p.at > papers[i].at) papers[i] = p; }
   if (!papers.length) papers = [{ id: uid(), title: 'My first paper', text: '', opts: { ...DEFAULTS }, at: Date.now() }];
@@ -387,8 +391,12 @@ $('#toDocs').onclick = () => { location.hash = '#papers'; toast('Write your pape
 function inkLine(...texts) {
   const turn = {}; let wide = 0, o = '';
   texts.forEach((text, n) => {
-    let x = 0, was = null; const y = n * 1300; o += `<path d="M-9999 ${y}H99999" stroke="#b5d0ea" stroke-width="8"/>`;
-    for (const c of text) { const v = shapes.get(c); if (!v) { x += c === ' ' ? SPACE : 0; was = null; continue; } const g = v[turn[c] = ((turn[c] ?? -1) + 1) % v.length]; if (was) x += pull(was, g); was = g; o += `<use href="#g${g.id}" transform="translate(${x} ${y}) scale(1 -1)"/>`; x += g.w; }
+    const y = n * 1300; let x = 0; o += `<path d="M-9999 ${y}H99999" stroke="#b5d0ea" stroke-width="8"/>`;
+    for (const word of text.split(' ')) {
+      const set = compose([...word].map(c => { const v = shapes.get(c); return v ? v[turn[c] = ((turn[c] ?? -1) + 1) % v.length] : null; }));
+      set.forEach(t => { if (!t.g) return; o += `<use href="#g${t.g.id}" transform="translate(${x + t.x} ${y}) scale(1 -1)"/>`; if (t.join) o += `<path d="${'M' + t.join.curve.map(p => `${p[0] + x + t.x} ${y - p[1]}`).join(' ').replace(/^(\S+ \S+) /, '$1C')}" fill="none" stroke="#1d2b6b" stroke-width="${t.join.pen}" stroke-linecap="round"/>`; });
+      const l = set[set.length - 1]; x += l.x + (l.g ? l.g.w : 0) + SPACE;
+    }
     wide = Math.max(wide, x);
   });
   return `<svg viewBox="-20 -860 ${wide + 40} ${texts.length * 1300}" role="img" aria-label="${texts.join(' ')}" fill="#1d2b6b">${o}</svg>`;
