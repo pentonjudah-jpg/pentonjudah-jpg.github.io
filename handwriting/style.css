@@ -148,3 +148,4 @@ button.tile { border: 0; cursor: pointer; } button.tile:hover { outline: 2px sol
 #which { margin: 0 0 1rem; color: var(--soft); min-height: 1.5em; } .callout { background: #eef1fd; border-radius: 12px; padding: .9rem 1.1rem; max-width: 62ch; margin: 1.4rem 0 0; }
 [data-view=make]:has([data-s="0"]:not([hidden])) .bar { display: none; }
 .pitch strong { display: block; color: #fff; font-size: clamp(1.5rem, 2.6vw, 2rem); line-height: 1.2; letter-spacing: -.02em; font-weight: 700; margin-bottom: .6rem; } .pitch p { max-width: 52ch; }
+.hero h1 { font-size: clamp(1.9rem, 4.6vw, 3.6rem); } .hero .word { width: 100%; height: min(max(46vh, 190px), 430px, 37vw); max-height: none; margin: clamp(.2rem, 1vh, .8rem) 0 clamp(1rem, 3vh, 2rem); } .word path { animation-duration: .4s; animation-delay: calc(.2s + var(--i) * .3s); }
