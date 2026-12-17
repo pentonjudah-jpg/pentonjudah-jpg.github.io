@@ -120,12 +120,13 @@ const Cursive = (() => {
   const joins = (a, b) => /[a-z]/.test(b.ch) && /[a-zA-Z]/.test(a.ch) && !!(study(a.ch, a.shape).out || study(a.ch, a.shape).leave) && !!(study(b.ch, b.shape).in || study(b.ch, b.shape).meet);
   const entry = (a, b) => { const s = study(a.ch, a.shape); return (s.out || s.leave).high ? (TOP.has(b.ch) ? 'high' : 'dip') : 'low'; };
   // Where b sits after a, and the curve between them, measured from a's own origin.
-  function link(a, b) {
+  function link(a, b, extra = 0) {
     const { E, pen } = a, { S } = b, rise = S.p[1] - E.p[1], u = unit(E.t, .8, .6), v = unit(S.t, .7, .7), lean = Math.max(.7, Math.min(1.7, (u[1] + v[1]) / (u[0] + v[0])));
     const step = E.high ? (rise < -90 ? 85 - rise * .42 : 115) : rise > 0 ? Math.max(24, Math.min(170, rise / lean + (rise < 90 ? 8 : 0))) : 45 - rise * .5; // carry on at the slope the pen was already moving
     let D = E.p[0] + step - S.p[0];
     const lo = Math.min(E.p[1], S.p[1]) - 50, hi = Math.max(E.p[1], S.p[1]) + 50, room = Quality.room(a, b, (y0, y1) => y1 < lo || y0 > hi) + D - a.w; // keep the bodies from touching
     if (room < 52) D += Math.min(190, 52 - room);
+    D += extra;
     const s = [S.p[0] + D, S.p[1]], d = Math.hypot(s[0] - E.p[0], s[1] - E.p[1]), t0 = E.high ? unit(E.t && [E.t[0], Math.min(E.t[1], .1) - .25], 1, -.3) : unit(E.t, .8, .6), t1 = unit(S.t, .7, .7), h = d * .38;
     return { D, pen: (pen + b.pen) / 2 * .97, curve: [E.p, [E.p[0] + t0[0] * h, E.p[1] + t0[1] * h], [s[0] - t1[0] * h, s[1] - t1[1] * h], s] };
   }

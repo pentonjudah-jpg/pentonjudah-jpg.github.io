@@ -132,7 +132,7 @@ function finishRead(ids, missed = 0, small = []) {
   const off = [...Quality.rough(glyphs).keys()].filter(k => ids.some(id => SETS[id].chars.includes(k[0]))).length;
   toast(`Read ${ids.length > 4 ? `${ids.length} sets` : ids.map(spaced).join(', ')}.` + (off ? ` ${off} letter${off > 1 ? 's are' : ' is'} hard to recognize, see below.` : '') + (missed ? ` ${missed} picture${missed > 1 ? 's' : ''} couldn't be read.` : '') + (small.length ? ` ${small.map(spaced).join(', ')} looked far away. Retake closer if the letters look rough.` : ''));
 }
-function keep() { fontChanged = true; if (!save(KEY[style], glyphs)) toast('This browser won\'t save your letters. Download the font before you close this page.'); }
+function keep() { fontChanged = true; save('fontat', Date.now()); if (!save(KEY[style], glyphs)) toast('This browser won\'t save your letters. Download the font before you close this page.'); }
 $('#photos').onchange = e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) openPhotos(f); };
 
 // ---- Camera: watches for a set, waits until it's close enough, takes several looks, keeps the sharpest ----
@@ -294,6 +294,7 @@ function fontSet(k = style) {
   }
   return m;
 }
+const nudges = load('nudges', {}), nudge = (a, b) => nudges[shown + ':' + a.ch + b.ch] || 0; // your own spacing fixes, by pair of letters
 let shown = null, nextId = 0; // which style the shapes on the page are in
 const made = new Map(), pulls = new Map(); // cropped letters and pair spacing already worked out
 function drawDefs(k) {
@@ -314,17 +315,17 @@ function compose(list) {
   const out = list.map((s, i) => s && (flow && /[a-zA-Z]/.test(s.ch) ? cropped(s, i && J[i - 1] ? Cursive.entry(list[i - 1], s) : 'full', J[i] ? 'cut' : 'full') : s));
   return out.map((g, i) => {
     const next = out[i + 1]; let w = g ? g.w : SPACE, join = null;
-    if (g && next) { if (J[i]) { const k = 'j' + g.id + '_' + next.id; join = pulls.get(k); if (!join) pulls.set(k, join = Cursive.link(g, next)); w = join.D; } else w += pull(g, next); }
+    if (g && next) { if (J[i]) { const k = 'j' + g.id + '_' + next.id; join = pulls.get(k); if (!join) pulls.set(k, join = Cursive.link(g, next, nudge(g, next))); w = join.D; } else w += pull(g, next) + nudge(g, next); }
     const r = { g, x, w, join }; x += w; return r;
   });
 }
 const SPACE = 270;
 $('#download').onclick = () => {
-  let set = fontSet(), flows; const cur = style === 'cursive';
+  shown = style; fontChanged = true; let set = fontSet(), flows; const cur = style === 'cursive';
   if (cur) { // bake the joining lines into each letter
     const ends = []; set = new Map([...set].map(([ch, list], i) => { const b = list.map(g => Cursive.baked(ch, g) || g); ends[i] = [b.every(g => g.flow?.[0]), b.every(g => g.flow?.[1])]; return [ch, b]; })); flows = (a, b) => ends[a][1] && ends[b][0];
   }
-  const name = cur ? 'My Cursive' : 'My Handwriting', file = new Blob([FontFile.build(set, name, SPACE, flows)], { type: 'font/ttf' }), a = document.createElement('a');
+  const name = cur ? 'My Cursive' : 'My Handwriting', file = new Blob([FontFile.build(set, name, SPACE, flows, (a, b) => nudges[style + ':' + a + b] || 0)], { type: 'font/ttf' }), a = document.createElement('a');
   a.href = URL.createObjectURL(file); a.download = name.replace(' ', '') + '.ttf'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast(`Font downloaded. Open the file and click Install, then pick ${name} in Word or Pages.`);
 };
@@ -348,7 +349,7 @@ function route() {
   $$('[data-nav]').forEach(a => a.dataset.nav === id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   document.body.dataset.view = id;
   if (id === 'home') { const done = any(); $('#home-go').textContent = done ? 'Write a paper' : 'Make my font'; $('#home-go').href = done ? '#papers' : '#make'; $('#home-papers').textContent = 'Edit my font'; $('#home-papers').href = '#make/3'; $('#home-papers').hidden = !done; }
-  if (id === 'papers') openEditor();
+  if (id === 'papers') openEditor(); $('#remind').hidden = true; if (id === 'make' && step === 4) remind('font');
   scrollTo(0, 0);
 }
 document.addEventListener('click', e => {

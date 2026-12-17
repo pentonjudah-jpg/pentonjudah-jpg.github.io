@@ -231,7 +231,7 @@ ta.addEventListener('keydown', e => {
   requestAnimationFrame(() => syncCaret(true));
 });
 const put = t => { if (!document.execCommand(t ? 'insertText' : 'delete', false, t)) { ta.setRangeText(t, ta.selectionStart, ta.selectionEnd, 'end'); changed(); } };
-function changed() { typing = true; hideFix(); cur.text = ta.value; cur.at = Date.now(); draw(); syncCaret(true); keepSoon(); clearTimeout(changed.t); changed.t = setTimeout(listPapers, 400); }
+function changed() { typing = true; if (fixing) setFixing(false); hideFix(); cur.text = ta.value; cur.at = Date.now(); draw(); syncCaret(true); keepSoon(); clearTimeout(changed.t); changed.t = setTimeout(() => { listPapers(); remind('paper'); }, 400); }
 ta.addEventListener('input', changed);
 document.addEventListener('selectionchange', () => { if (document.activeElement === ta && !drag && (ta.selectionStart !== Math.min(anchor, focusAt) || ta.selectionEnd !== Math.max(anchor, focusAt))) syncCaret(); });
 for (const ev of ['copy', 'cut']) ta.addEventListener(ev, e => { const t = ta.value.slice(ta.selectionStart, ta.selectionEnd); if (!t) return; e.preventDefault(); e.clipboardData.setData('text/plain', plain(t)); if (ev === 'cut') put(''); });
@@ -304,9 +304,40 @@ function showFix(q) {
   f.querySelector('.keepword').onclick = () => { okWords.add(bare(q.w)); save('okwords', [...okWords]); checkedText = null; hideFix(); underline(); ta.focus({ preventScroll: true }); };
   f.hidden = false; f.style.left = Math.max(8, Math.min(box.width - f.offsetWidth - 8, r.left - box.left + xOf(l, q.a) * z)) + 'px'; f.style.top = r.top - box.top + (l.y + lay.size * .5) * z + 'px';
 }
-pagesEl.addEventListener('click', e => { if (e.detail !== 1 || ta.selectionStart !== ta.selectionEnd) return; const i = ta.selectionStart, q = wrong.find(q => i >= q.a && i <= q.b); if (q) showFix(q); });
+pagesEl.addEventListener('click', e => { if (fixing) return pickGap(ta.selectionStart); if (e.detail !== 1 || ta.selectionStart !== ta.selectionEnd) return; const i = ta.selectionStart, q = wrong.find(q => i >= q.a && i <= q.b); if (q) showFix(q); });
 $('#spell').onclick = () => { typing = false; const i = ta.selectionStart, q = wrong.find(q => q.a > i) || wrong[0]; if (!q) return; ta.focus({ preventScroll: true }); setSel(q.a, q.a); syncCaret(true); showFix(q); };
 document.addEventListener('mousedown', e => { if (!e.target.closest('#fix, #pages, #spell')) hideFix(); });
+
+// ---- Fixing the space between two letters ----
+let fixing = false, gap = null; // gap: where the pair being fixed starts
+function setFixing(on) { fixing = on; gap = null; hideFix(); $('#gapfix').setAttribute('aria-pressed', on); pagesEl.classList.toggle('fixing', on); if (on) toast('Click between two letters that look wrong.'); else toastOff(); }
+$('#gapfix').onclick = () => setFixing(!fixing);
+const shapeAt = i => { const c = ta.value[i]; return c && shapes.get(SAME[c] || c) ? SAME[c] || c : null; };
+function pickGap(i) { // i is the spot nearest the click, between two letters
+  if (!shapeAt(i - 1) || !shapeAt(i)) { if (shapeAt(i) && shapeAt(i + 1)) i++; else if (shapeAt(i - 1) && shapeAt(i - 2)) i--; else return toast('Click between two letters in the same word.'); }
+  gap = i - 1; showGap();
+}
+function showGap() {
+  const pair = shapeAt(gap) + shapeAt(gap + 1), key = opts.style + ':' + pair, f = $('#fix'); setSel(gap, gap + 2);
+  f.innerHTML = '<p class="pair"></p><div class="row"><button data-by="-1">Closer</button><button data-by="1">Farther</button></div><button data-by="0">Put it back</button><button data-by="done">Done</button>';
+  f.querySelector('.pair').textContent = `Changes every \u201c${pair}\u201d`; f.querySelector('[data-by="0"]').hidden = !nudges[key]; f.hidden = false;
+  const l = lay.lines[lineOf(gap)], r = pagesEl.children[l.page].getBoundingClientRect(), z = r.width / lay.W, box = ta.parentNode.getBoundingClientRect();
+  f.style.left = Math.max(8, Math.min(box.width - f.offsetWidth - 8, r.left - box.left + xOf(l, gap) * z - f.offsetWidth / 2)) + 'px'; f.style.top = r.top - box.top + (l.y + lay.size * .5) * z + 'px';
+  f.onclick = e => {
+    const by = e.target.dataset.by; if (by === undefined || gap === null) return; if (by === 'done') return setFixing(false);
+    const v = by === '0' ? 0 : Math.max(-240, Math.min(240, (nudges[key] || 0) + by * 14)); if (v) nudges[key] = v; else delete nudges[key];
+    save('nudges', nudges); pulls.clear(); draw(); showGap(); if (by !== '0') f.querySelector(`[data-by="${by}"]`).focus();
+  };
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && fixing) setFixing(false); });
+
+// ---- A nudge to back up, after finishing a font or writing a lot ----
+function remind(kind) {
+  const last = load('backup', 0), quiet = Date.now() - load('later', 0) < 864e5, made = load('fontat', 1); if (quiet || !any() || !$('#remind').hidden) return;
+  if (kind === 'font' ? made <= last : !(cur.at > last && Date.now() - last > 864e5 && plain(cur.text).split(/\s+/).length >= 150)) return;
+  $('#remind p').textContent = kind === 'font' ? 'Your font is finished. Save a backup so you can\'t lose it.' : 'You\'ve written a lot. Save a backup so you can\'t lose it.'; $('#remind').hidden = false;
+}
+$('#remind').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('#remind').hidden = true; if (b.dataset.backup === undefined) save('later', Date.now()); };
 
 // ---- Heading ----
 $('#heading').onclick = () => {
@@ -329,7 +360,7 @@ $('#h-remove').onclick = () => setHeading('');
 function backedUp() { const t = load('backup', 0); $('#backed').textContent = t ? `Last backup ${new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Not backed up yet'; }
 function saveBackup() {
   keepPapers(); const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'handwritten', version: 1, glyphs: fonts.print, cursive: fonts.cursive, papers, okWords: [...okWords], heading: load('heading', {}) })], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'handwritten', version: 1, glyphs: fonts.print, cursive: fonts.cursive, papers, okWords: [...okWords], nudges, heading: load('heading', {}) })], { type: 'application/json' }));
   a.download = `Handwritten backup ${day}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); save('backup', Date.now()); backedUp(); toast('Backup saved to your downloads. Keep it somewhere safe, like Google Drive.');
 }
 // Only take what we recognise from a file, so a damaged or tampered one can't break the page.
@@ -342,7 +373,8 @@ function readBackup(d) {
     return { id: /^[a-z0-9]{1,40}$/.test(p.id) ? p.id : uid(), title: String(p.title ?? 'Untitled').slice(0, 80), text: p.text, at: num(p.at / 1e9) ? p.at : Date.now(), opts: o, ...(typeof p.head === 'string' ? { head: p.head } : {}) };
   });
   const s = x => typeof x === 'string' ? x.slice(0, 80) : '', h = d.heading || {};
-  return { font, cursive, list, words: (Array.isArray(d.okWords) ? d.okWords : []).filter(w => typeof w === 'string').slice(0, 5000), heading: { name: s(h.name), teacher: s(h.teacher), class: s(h.class), side: h.side === 'r' ? 'r' : 'l' } };
+  const nudged = {}; for (const [k, v] of Object.entries(d.nudges || {})) if (/^(print|cursive):..$/u.test(k) && num(v) && Math.abs(v) <= 240) nudged[k] = v;
+  return { font, cursive, nudged, list, words: (Array.isArray(d.okWords) ? d.okWords : []).filter(w => typeof w === 'string').slice(0, 5000), heading: { name: s(h.name), teacher: s(h.teacher), class: s(h.class), side: h.side === 'r' ? 'r' : 'l' } };
 }
 async function openBackup(e) {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return; let b;
@@ -353,7 +385,7 @@ async function openBackup(e) {
   if (papers.length === 1 && !plain(papers[0].text).trim() && b.list.length) papers = [];
   for (const p of b.list) { const i = papers.findIndex(q => q.id === p.id); if (i < 0) papers.push(p); else if (p.at > papers[i].at) papers[i] = p; }
   if (!papers.length) papers = [{ id: uid(), title: 'My first paper', text: '', opts: { ...DEFAULTS }, at: Date.now() }];
-  b.words.forEach(w => okWords.add(w)); save('okwords', [...okWords]); if (!load('heading', null)) save('heading', b.heading);
+  Object.assign(nudges, b.nudged); save('nudges', nudges); pulls.clear(); b.words.forEach(w => okWords.add(w)); save('okwords', [...okWords]); if (!load('heading', null)) save('heading', b.heading);
   cur = papers.find(p => p.id === cur.id) || [...papers].sort((a, b) => b.at - a.at)[0]; opts = cur.opts; keepPapers(); checkedText = null;
   toast(`Backup opened: ${b.list.length} paper${b.list.length === 1 ? '' : 's'}${letters ? ' and your font' : ''}.`); location.hash === '#papers' ? route() : location.hash = any() ? '#papers' : '#make/3';
 }
